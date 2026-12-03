@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">车机应用商店</string>
+    <string name="brand">应用商店</string>
+    <string name="nav_footer">清单：apps.json</string>
+    <string name="count_format">共 %1$d 款</string>
+    <string name="empty_title">该分类下暂时没有应用</string>
+    <string name="empty_hint">编辑 apps.json 后点击右上角刷新即可载入</string>
+    <string name="action_download">下载</string>
+    <string name="action_open">打开</string>
+    <string name="action_update">更新</string>
+    <string name="action_install">安装</string>
+    <string name="action_retry">重试</string>
+    <string name="action_page">前往</string>
+    <string name="about">关于</string>
+    <string name="about_back">返回</string>
+    <string name="about_project_label">项目地址</string>
+    <string name="about_check_update">检查更新</string>
+    <string name="about_auto_update">启动时自动检查更新</string>
+    <string name="about_not_checked">尚未检查</string>
+    <string name="about_license">本应用为开源项目，源码与安装包均发布在上述地址。\n应用内软件均来自各官方渠道或官方发布页，GitHub 资源自动走加速通道下载。</string>
+</resources>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 大屏车机 / 平板（短边 >= 600dp）放大一档 -->
+    <dimen name="page_padding">16dp</dimen>
+    <dimen name="nav_panel_padding">12dp</dimen>
+    <dimen name="nav_item_height">50dp</dimen>
+    <dimen name="nav_item_gap">8dp</dimen>
+    <dimen name="nav_icon_size">24dp</dimen>
+    <dimen name="nav_brand_text">18sp</dimen>
+    <dimen name="nav_text">15sp</dimen>
+    <dimen name="nav_count_text">12sp</dimen>
+    <dimen name="nav_footer_text">11sp</dimen>
+    <dimen name="content_panel_padding">18dp</dimen>
+    <dimen name="title_text">20sp</dimen>
+    <dimen name="count_text">13sp</dimen>
+    <dimen name="app_card_padding">12dp</dimen>
+    <dimen name="app_icon_size">56dp</dimen>
+    <dimen name="app_letter_text">22sp</dimen>
+    <dimen name="app_name_text">16sp</dimen>
+    <dimen name="app_sub_text">13sp</dimen>
+    <dimen name="app_ver_text">12sp</dimen>
+    <dimen name="btn_height">36dp</dimen>
+    <dimen name="btn_radius">18dp</dimen>
+    <dimen name="btn_text">13sp</dimen>
+    <dimen name="btn_padding_h">16dp</dimen>
+    <dimen name="empty_icon_size">72dp</dimen>
+    <dimen name="empty_title_text">17sp</dimen>
+    <dimen name="empty_hint_text">13sp</dimen>
+</resources>

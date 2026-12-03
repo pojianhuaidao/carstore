@@ -1,0 +1,229 @@
+package com.carstore.market;
+
+import android.app.DownloadManager;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Environment;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+
+/** 下载中心：系统 DownloadManager，安装包落到应用自己的外部目录，无需存储权限；
+ *  GitHub 链接自动改走加速镜像，失败后按候选顺序自动切换通道重试 */
+public class DownloadCenter {
+
+    public static final int STATE_NONE = 0;
+    public static final int STATE_RUNNING = 1;
+    public static final int STATE_DONE = 2;
+    public static final int STATE_FAILED = 3;
+
+    private static final String SUFFIX_MIRRORS = "#mirrors";
+    private static final String SUFFIX_INDEX = "#mirrorIndex";
+
+    private final Context app;
+    private final DownloadManager dm;
+    private final SharedPreferences prefs;
+
+    public DownloadCenter(Context context) {
+        this.app = context.getApplicationContext();
+        this.dm = (DownloadManager) app.getSystemService(Context.DOWNLOAD_SERVICE);
+        this.prefs = app.getSharedPreferences("carstore_downloads", Context.MODE_PRIVATE);
+    }
+
+    public long downloadIdOf(String key) {
+        return prefs.getLong(key, -1L);
+    }
+
+    public void clear(String key) {
+        prefs.edit().remove(key).remove(key + SUFFIX_MIRRORS).remove(key + SUFFIX_INDEX).apply();
+    }
+
+    /** 发起下载，返回 downloadId */
+    public long start(StoreModel.AppEntry entry) {
+        return start(entry, entry == null ? null : entry.url);
+    }
+
+    /** 用指定地址发起下载（地址可由 LinkResolver 动态解析得到），返回 downloadId */
+    public long start(StoreModel.AppEntry entry, String url) {
+        if (entry == null) {
+            throw new IllegalArgumentException("应用条目为空");
+        }
+        if (Utils.isEmpty(url)) {
+            throw new IllegalArgumentException("下载地址为空");
+        }
+        List<String> candidates = GithubMirror.candidates(url);
+        saveCandidates(entry.key(), candidates);
+        setIndex(entry.key(), 0);
+        return enqueue(entry, candidates.get(0));
+    }
+
+    private long enqueue(StoreModel.AppEntry entry, String url) {
+        DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url.trim()));
+        req.setTitle(entry.name);
+        req.setDescription(GithubMirror.isMirrored(url) ? "加速通道下载" : "来自官方下载地址");
+        req.setMimeType("application/vnd.android.package-archive");
+        req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE);
+        req.setAllowedOverMetered(true);
+        req.setAllowedOverRoaming(true);
+        req.addRequestHeader("User-Agent",
+                "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36");
+        String file = entry.fileName();
+        req.setDestinationInExternalFilesDir(app, Environment.DIRECTORY_DOWNLOADS, file);
+        long id = dm.enqueue(req);
+        prefs.edit().putLong(entry.key(), id).apply();
+        return id;
+    }
+
+    /** 当前使用的是第几条候选通道（用于界面提示） */
+    public int mirrorIndex(String key) {
+        return prefs.getInt(key + SUFFIX_INDEX, 0);
+    }
+
+    /** 是否还有下一条候选通道可用 */
+    public boolean canRetryMirror(String key) {
+        List<String> list = loadCandidates(key);
+        return list.size() > 1 && mirrorIndex(key) + 1 < list.size();
+    }
+
+    /** 换下一条候选通道（镜像/原始直链）重新下载，返回新的 downloadId；无可用通道返回 -1 */
+    public long retryNextMirror(StoreModel.AppEntry entry) {
+        if (entry == null) {
+            return -1L;
+        }
+        String key = entry.key();
+        List<String> list = loadCandidates(key);
+        int idx = mirrorIndex(key);
+        if (idx + 1 >= list.size()) {
+            return -1L;
+        }
+        long old = downloadIdOf(key);
+        if (old > 0) {
+            try {
+                dm.remove(old);
+            } catch (Exception ignored) {
+            }
+        }
+        int next = idx + 1;
+        setIndex(key, next);
+        return enqueue(entry, list.get(next));
+    }
+
+    private void saveCandidates(String key, List<String> list) {
+        StringBuilder sb = new StringBuilder();
+        for (String s : list) {
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            sb.append(s);
+        }
+        prefs.edit().putString(key + SUFFIX_MIRRORS, sb.toString()).apply();
+    }
+
+    private List<String> loadCandidates(String key) {
+        List<String> out = new ArrayList<>();
+        String raw = prefs.getString(key + SUFFIX_MIRRORS, "");
+        if (raw == null || raw.isEmpty()) {
+            return out;
+        }
+        for (String line : raw.split("\n")) {
+            if (!line.trim().isEmpty()) {
+                out.add(line.trim());
+            }
+        }
+        return out;
+    }
+
+    private void setIndex(String key, int idx) {
+        prefs.edit().putInt(key + SUFFIX_INDEX, idx).apply();
+    }
+
+    public void cancel(String key) {
+        long id = downloadIdOf(key);
+        if (id > 0) {
+            try {
+                dm.remove(id);
+            } catch (Exception ignored) {
+            }
+        }
+        clear(key);
+    }
+
+    /** 查询状态：{state, percent, downloaded, total} */
+    public int[] statusOf(long id) {
+        if (id <= 0) {
+            return new int[]{STATE_NONE, -1, 0, 0};
+        }
+        Cursor c = null;
+        try {
+            c = dm.query(new DownloadManager.Query().setFilterById(id));
+            if (c == null || !c.moveToFirst()) {
+                return new int[]{STATE_NONE, -1, 0, 0};
+            }
+            int status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+            long total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+            long done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+            int percent = -1;
+            if (total > 0) {
+                percent = (int) (done * 100 / total);
+            }
+            switch (status) {
+                case DownloadManager.STATUS_SUCCESSFUL:
+                    return new int[]{STATE_DONE, 100, (int) done, (int) total};
+                case DownloadManager.STATUS_FAILED:
+                    return new int[]{STATE_FAILED, -1, (int) done, (int) total};
+                case DownloadManager.STATUS_RUNNING:
+                case DownloadManager.STATUS_PAUSED:
+                case DownloadManager.STATUS_PENDING:
+                    return new int[]{STATE_RUNNING, percent, (int) done, (int) total};
+                default:
+                    return new int[]{STATE_RUNNING, percent, (int) done, (int) total};
+            }
+        } catch (Exception e) {
+            return new int[]{STATE_NONE, -1, 0, 0};
+        } finally {
+            if (c != null) {
+                c.close();
+            }
+        }
+    }
+
+    /** 下载完成的安装包文件 */
+    public File apkFileOf(long id) {
+        if (id <= 0) {
+            return null;
+        }
+        Cursor c = null;
+        try {
+            c = dm.query(new DownloadManager.Query().setFilterById(id));
+            if (c == null || !c.moveToFirst()) {
+                return null;
+            }
+            String uri = c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI));
+            String path = c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_FILENAME));
+            if (path != null && !path.isEmpty()) {
+                File f = new File(path);
+                if (f.isFile()) {
+                    return f;
+                }
+            }
+            if (uri != null) {
+                Uri u = Uri.parse(uri);
+                if (u.getScheme() != null && u.getScheme().startsWith("file")) {
+                    File f = new File(u.getPath());
+                    if (f.isFile()) {
+                        return f;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) {
+                c.close();
+            }
+        }
+        return null;
+    }
+}

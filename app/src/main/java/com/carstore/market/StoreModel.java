@@ -1,0 +1,121 @@
+package com.carstore.market;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** 应用清单数据模型：完全由 apps.json 驱动，便于后续增删软件与分类 */
+public class StoreModel {
+
+    /** 商店标题，可在清单里覆盖 */
+    public String title = "车机应用商店";
+    /** 清单在线地址（可选），填了之后点刷新会优先拉取远程清单 */
+    public String manifestUrl = "";
+    /** 清单版本号，仅用于展示 */
+    public String manifestVersion = "";
+
+    public final List<Category> categories = new ArrayList<>();
+    public final List<AppEntry> apps = new ArrayList<>();
+
+    public List<AppEntry> appsOf(String categoryId) {
+        if (categoryId == null || "all".equals(categoryId)) {
+            return new ArrayList<>(apps);
+        }
+        List<AppEntry> result = new ArrayList<>();
+        for (AppEntry e : apps) {
+            if (categoryId.equals(e.category)) {
+                result.add(e);
+            }
+        }
+        return result;
+    }
+
+    public Category categoryOf(String id) {
+        for (Category c : categories) {
+            if (c.id.equals(id)) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    public int countOf(String categoryId) {
+        return appsOf(categoryId).size();
+    }
+
+    public static class Category {
+        public String id = "all";
+        public String name = "全部";
+        /** 图标键：all / media / navi / tool / life / other，未知则用默认图标 */
+        public String icon = "all";
+    }
+
+    public static class AppEntry {
+        public String name = "";
+        public String packageName = "";
+        public String category = "all";
+        public String version = "";
+        public long versionCode = 0L;
+        /** 一句话简介 */
+        public String summary = "";
+        /** 图标网络地址，可留空，留空时显示首字母色块 */
+        public String iconUrl = "";
+        /** 下载地址：.apk 直链或官方下载页，均由清单配置 */
+        public String url = "";
+        /** 安装包大小，如 65.2 MB，可留空 */
+        public String size = "";
+        /** 官方主页，可留空 */
+        public String homepage = "";
+
+        /** 动态解析入口：官方页面或官方接口地址，配置后下载前会实时解析最新直链 */
+        public String resolveUrl = "";
+        /** 解析方式：html=抓页面找 apk 链接（默认）；json=按路径从接口取值 */
+        public String resolveType = "";
+        /** html 模式下自定义的 apk 链接正则，可留空用内置规则 */
+        public String resolveRegex = "";
+        /** json 模式下的取值路径，如 data.url、data.list[0].url，可留空默认 data.url */
+        public String resolvePath = "";
+        /** json 模式下的版本号取值路径，如 data.version，可留空 */
+        public String resolveVersionPath = "";
+
+        /** 是否配置了动态解析 */
+        public boolean hasResolver() {
+            return resolveUrl != null && !resolveUrl.trim().isEmpty();
+        }
+
+        /** 是否可以直接下载：静态 .apk 直链或配置了动态解析 */
+        public boolean canDownload() {
+            return isDirectApk() || hasResolver();
+        }
+
+        public String key() {
+            if (packageName != null && !packageName.trim().isEmpty()) {
+                return packageName.trim();
+            }
+            return name == null ? "" : name.trim();
+        }
+
+        public boolean isDirectApk() {
+            if (url == null) {
+                return false;
+            }
+            String u = url.toLowerCase();
+            int cut = u.indexOf('?');
+            if (cut > 0) {
+                u = u.substring(0, cut);
+            }
+            return u.endsWith(".apk");
+        }
+
+        public String fileName() {
+            String base = key();
+            if (base.isEmpty()) {
+                base = "app";
+            }
+            base = base.replaceAll("[^A-Za-z0-9._-]", "_");
+            if (version != null && !version.trim().isEmpty()) {
+                base = base + "_" + version.trim().replaceAll("[^A-Za-z0-9._-]", "_");
+            }
+            return base + ".apk";
+        }
+    }
+}

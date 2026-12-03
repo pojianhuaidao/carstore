@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="page_padding">12dp</dimen>
+    <dimen name="nav_panel_padding">10dp</dimen>
+    <dimen name="nav_panel_radius">12dp</dimen>
+    <dimen name="nav_item_height">44dp</dimen>
+    <dimen name="nav_item_radius">10dp</dimen>
+    <dimen name="nav_item_gap">6dp</dimen>
+    <dimen name="nav_item_padding_h">12dp</dimen>
+    <dimen name="nav_icon_size">20dp</dimen>
+    <dimen name="nav_brand_text">16sp</dimen>
+    <dimen name="nav_text">14sp</dimen>
+    <dimen name="nav_count_text">11sp</dimen>
+    <dimen name="nav_footer_text">10sp</dimen>
+
+    <dimen name="content_panel_radius">12dp</dimen>
+    <dimen name="content_panel_padding">14dp</dimen>
+    <dimen name="title_text">18sp</dimen>
+    <dimen name="count_text">12sp</dimen>
+    <dimen name="refresh_icon_size">26dp</dimen>
+
+    <dimen name="app_card_radius">12dp</dimen>
+    <dimen name="app_card_padding">10dp</dimen>
+    <dimen name="app_icon_size">52dp</dimen>
+    <dimen name="app_letter_text">20sp</dimen>
+    <dimen name="app_name_text">15sp</dimen>
+    <dimen name="app_sub_text">12sp</dimen>
+    <dimen name="app_ver_text">11sp</dimen>
+
+    <dimen name="btn_height">32dp</dimen>
+    <dimen name="btn_radius">16dp</dimen>
+    <dimen name="btn_text">12sp</dimen>
+    <dimen name="btn_padding_h">14dp</dimen>
+
+    <dimen name="empty_icon_size">64dp</dimen>
+    <dimen name="empty_title_text">15sp</dimen>
+    <dimen name="empty_hint_text">12sp</dimen>
+</resources>

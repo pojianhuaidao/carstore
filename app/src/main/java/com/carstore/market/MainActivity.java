@@ -1,0 +1,430 @@
+package com.carstore.market;
+
+import android.content.Intent;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import java.io.File;
+
+public class MainActivity extends AppCompatActivity implements NavAdapter.Callback, AppAdapter.Callback {
+
+    private StoreRepository repository;
+    private DownloadCenter downloadCenter;
+    private InstalledApps installed;
+
+    private StoreModel model = new StoreModel();
+    private NavAdapter navAdapter;
+    private AppAdapter appAdapter;
+
+    private View navPanel;
+    private RecyclerView rvNav;
+    private RecyclerView rvApps;
+    private TextView tvTitle;
+    private TextView tvCount;
+    private TextView tvNavFooter;
+    private View emptyView;
+    private TextView tvEmpty;
+    private TextView tvEmptyHint;
+    private ImageView btnRefresh;
+    private ImageView btnAbout;
+    private GridLayoutManager gridLayoutManager;
+
+    private String currentCategory = "all";
+    private int lastRvWidth = 0;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    /** 正在解析官方最新直链的条目 key，避免重复点击并发解析 */
+    private final java.util.HashSet<String> resolvingKeys = new java.util.HashSet<>();
+    private final Runnable progressTick = new Runnable() {
+        @Override
+        public void run() {
+            if (appAdapter != null && rvApps != null) {
+                autoRetryMirrors();
+                appAdapter.refreshVisible(rvApps);
+                if (hasActiveDownload()) {
+                    handler.postDelayed(this, 800);
+                }
+            }
+        }
+    };
+
+    @Override
+    protected void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+
+        repository = new StoreRepository(this);
+        downloadCenter = new DownloadCenter(this);
+        installed = new InstalledApps(this);
+
+        bindViews();
+        setupNavWidth();
+        setupLists();
+        loadManifest(false);
+        UpdateChecker.autoCheckIfEnabled(this);
+    }
+
+    private void bindViews() {
+        navPanel = findViewById(R.id.navPanel);
+        rvNav = findViewById(R.id.rvNav);
+        rvApps = findViewById(R.id.rvApps);
+        tvTitle = findViewById(R.id.tvTitle);
+        tvCount = findViewById(R.id.tvCount);
+        tvNavFooter = findViewById(R.id.tvNavFooter);
+        emptyView = findViewById(R.id.emptyView);
+        tvEmpty = findViewById(R.id.tvEmpty);
+        tvEmptyHint = findViewById(R.id.tvEmptyHint);
+        btnRefresh = findViewById(R.id.btnRefresh);
+        btnAbout = findViewById(R.id.btnAbout);
+        btnAbout.setOnClickListener(v -> startActivity(new Intent(MainActivity.this, AboutActivity.class)));
+
+        btnRefresh.setOnClickListener(v -> loadManifest(true));
+        // 长按刷新按钮：把当前清单导出为可编辑文件，改完点一下刷新即可生效
+        btnRefresh.setOnLongClickListener(v -> {
+            new Thread(() -> {
+                try {
+                    final File f = repository.exportExternal();
+                    runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                            "清单文件：\n" + f.getAbsolutePath() + "\n编辑保存后点刷新生效",
+                            Toast.LENGTH_LONG).show());
+                } catch (final Exception e) {
+                    runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                            "导出清单失败：" + e.getMessage(), Toast.LENGTH_LONG).show());
+                }
+            }).start();
+            return true;
+        });
+
+        final String externalPath = repository.externalFile().getAbsolutePath();
+        tvNavFooter.setOnLongClickListener(v -> {
+            Toast.makeText(this, "可编辑清单：\n" + externalPath, Toast.LENGTH_LONG).show();
+            return true;
+        });
+    }
+
+    /** 侧栏宽度按屏幕宽度比例计算，适配 1024x600 / 1280x720 / 1920x720 等车机屏 */
+    private void setupNavWidth() {
+        int screenW = getResources().getDisplayMetrics().widthPixels;
+        int navW = Math.round(screenW * 0.21f);
+        navW = Math.max(Utils.dp(this, 168), Math.min(navW, Math.round(screenW * 0.30f)));
+        ViewGroup.LayoutParams lp = navPanel.getLayoutParams();
+        lp.width = navW;
+        navPanel.setLayoutParams(lp);
+    }
+
+    private void setupLists() {
+        navAdapter = new NavAdapter(this);
+        rvNav.setLayoutManager(new LinearLayoutManager(this));
+        rvNav.setAdapter(navAdapter);
+        rvNav.setHasFixedSize(false);
+
+        appAdapter = new AppAdapter(this, downloadCenter, installed, this);
+        gridLayoutManager = new GridLayoutManager(this, 4);
+        rvApps.setLayoutManager(gridLayoutManager);
+        rvApps.setAdapter(appAdapter);
+        rvApps.addItemDecoration(new GridSpaceDecoration(Utils.dp(this, 12)));
+        rvApps.setHasFixedSize(false);
+        rvApps.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            int w = r - l;
+            if (w > 0 && Math.abs(w - lastRvWidth) > Utils.dp(this, 8)) {
+                lastRvWidth = w;
+                int span = computeSpanCount(w);
+                if (span != gridLayoutManager.getSpanCount()) {
+                    gridLayoutManager.setSpanCount(span);
+                }
+            }
+        });
+    }
+
+    private int computeSpanCount(int widthPx) {
+        int minCard = Utils.dp(this, 196);
+        int gap = Utils.dp(this, 12);
+        int n = (widthPx + gap) / (minCard + gap);
+        return Math.max(2, Math.min(5, n));
+    }
+
+    /** 加载清单：forceNet 为 true 时优先从在线地址拉取 */
+    private void loadManifest(final boolean forceNet) {
+        btnRefresh.setEnabled(false);
+        new Thread(() -> {
+            StoreModel loaded = null;
+            String error = null;
+            try {
+                if (forceNet) {
+                    StoreModel local;
+                    try {
+                        local = repository.load();
+                    } catch (Exception e) {
+                        local = new StoreModel();
+                    }
+                    String url = local.manifestUrl;
+                    if (!Utils.isEmpty(url)) {
+                        try {
+                            loaded = repository.refresh(url);
+                        } catch (Exception e) {
+                            error = "在线清单获取失败：" + e.getMessage();
+                        }
+                    }
+                }
+                if (loaded == null) {
+                    loaded = repository.load();
+                }
+            } catch (Exception e) {
+                error = "清单解析失败：" + e.getMessage();
+            }
+            final StoreModel result = loaded;
+            final String errMsg = error;
+            handler.post(() -> {
+                btnRefresh.setEnabled(true);
+                if (result != null) {
+                    applyModel(result);
+                }
+                if (errMsg != null) {
+                    Toast.makeText(this, errMsg, Toast.LENGTH_LONG).show();
+                }
+            });
+        }).start();
+    }
+
+    private void applyModel(StoreModel result) {
+        model = result;
+        if (Utils.isEmpty(model.title)) {
+            model.title = getString(R.string.app_name);
+        }
+        setTitle(model.title);
+        if (model.categoryOf(currentCategory) == null) {
+            currentCategory = model.categoryOf("all") != null ? "all"
+                    : (model.categories.isEmpty() ? "all" : model.categories.get(0).id);
+        }
+        navAdapter.submit(model);
+        navAdapter.setSelected(currentCategory);
+        renderCategory();
+    }
+
+    private void renderCategory() {
+        StoreModel.Category c = model.categoryOf(currentCategory);
+        String title = c == null ? "全部" : c.name;
+        tvTitle.setText(title);
+        java.util.List<StoreModel.AppEntry> list = model.appsOf(currentCategory);
+        tvCount.setText(getString(R.string.count_format, list.size()));
+        appAdapter.submit(list);
+        boolean empty = list.isEmpty();
+        emptyView.setVisibility(empty ? View.VISIBLE : View.GONE);
+        rvApps.setVisibility(empty ? View.GONE : View.VISIBLE);
+        if (empty) {
+            tvEmpty.setText(R.string.empty_title);
+            tvEmptyHint.setText(R.string.empty_hint);
+        }
+        rvApps.scrollToPosition(0);
+    }
+
+    @Override
+    public void onCategorySelected(StoreModel.Category category) {
+        currentCategory = category.id;
+        renderCategory();
+    }
+
+    @Override
+    public void onAction(StoreModel.AppEntry entry, int state) {
+        switch (state) {
+            case AppAdapter.S_OPEN:
+                InstalledApps.Info info = installed.query(entry.packageName);
+                if (info.installed) {
+                    ApkInstaller.openApp(this, entry.packageName);
+                    Toast.makeText(this, "正在打开 " + entry.name, Toast.LENGTH_SHORT).show();
+                } else {
+                    installed.invalidate();
+                    appAdapter.notifyDataSetChanged();
+                }
+                break;
+            case AppAdapter.S_PROGRESS:
+                downloadCenter.cancel(entry.key());
+                Toast.makeText(this, "已取消下载", Toast.LENGTH_SHORT).show();
+                appAdapter.notifyDataSetChanged();
+                break;
+            case AppAdapter.S_INSTALL:
+                installApk(entry);
+                break;
+            case AppAdapter.S_RETRY:
+                downloadCenter.cancel(entry.key());
+                startDownload(entry);
+                break;
+            case AppAdapter.S_PAGE:
+                if (entry.hasResolver()) {
+                    startDownload(entry);
+                } else {
+                    ApkInstaller.openUrl(this, entry.url);
+                }
+                break;
+            case AppAdapter.S_UPDATE:
+            case AppAdapter.S_DOWNLOAD:
+            default:
+                startDownload(entry);
+                break;
+        }
+    }
+
+    /**
+     * 发起下载：配置了 resolveUrl 的条目先在后台线程解析官方最新直链，
+     * 解析成功用解析结果，失败回退到条目原有 url，两者都无则打开 homepage。
+     */
+    private void startDownload(final StoreModel.AppEntry entry) {
+        if (!entry.hasResolver()) {
+            startWithUrl(entry, entry.url);
+            return;
+        }
+        final String key = entry.key();
+        if (!resolvingKeys.add(key)) {
+            return;
+        }
+        Toast.makeText(this, "正在获取 " + entry.name + " 官方最新地址…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            final LinkResolver.Result result = LinkResolver.resolveDetailed(entry);
+            handler.post(() -> {
+                resolvingKeys.remove(key);
+                String resolved = (result != null && result.isOk()) ? result.url.trim() : "";
+                if (!resolved.isEmpty()) {
+                    startWithUrl(entry, resolved);
+                    return;
+                }
+                if (entry.isDirectApk()) {
+                    startWithUrl(entry, entry.url);
+                    return;
+                }
+                String page = !Utils.isEmpty(entry.homepage) ? entry.homepage : entry.url;
+                if (!Utils.isEmpty(page)) {
+                    Toast.makeText(this, "未取到最新直链，已打开官方下载页", Toast.LENGTH_SHORT).show();
+                    ApkInstaller.openUrl(this, page);
+                } else {
+                    Toast.makeText(this, "获取官方下载地址失败", Toast.LENGTH_LONG).show();
+                }
+            });
+        }).start();
+    }
+
+    private void startWithUrl(StoreModel.AppEntry entry, String url) {
+        if (Utils.isEmpty(url)) {
+            Toast.makeText(this, "没有可用的下载地址", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            downloadCenter.start(entry, url);
+            Toast.makeText(this, "开始下载 " + entry.name, Toast.LENGTH_SHORT).show();
+            appAdapter.notifyDataSetChanged();
+            handler.removeCallbacks(progressTick);
+            handler.postDelayed(progressTick, 500);
+        } catch (Exception e) {
+            Toast.makeText(this, "下载发起失败：" + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void installApk(StoreModel.AppEntry entry) {
+        long id = downloadCenter.downloadIdOf(entry.key());
+        int[] st = downloadCenter.statusOf(id);
+        if (st[0] != DownloadCenter.STATE_DONE) {
+            Toast.makeText(this, "安装包未就绪", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        File apk = downloadCenter.apkFileOf(id);
+        if (apk == null || !apk.isFile()) {
+            Toast.makeText(this, "安装包已不存在，请重新下载", Toast.LENGTH_SHORT).show();
+            downloadCenter.clear(entry.key());
+            appAdapter.notifyDataSetChanged();
+            return;
+        }
+        if (!ApkInstaller.canInstall(this)) {
+            Toast.makeText(this, "请允许本应用安装未知来源应用", Toast.LENGTH_LONG).show();
+            ApkInstaller.requestInstallPermission(this);
+            return;
+        }
+        try {
+            ApkInstaller.install(this, apk);
+        } catch (Exception e) {
+            Toast.makeText(this, "安装失败：" + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** 任一通道失败时自动切换到下一个加速镜像重试 */
+    private void autoRetryMirrors() {
+        if (model == null) {
+            return;
+        }
+        boolean changed = false;
+        for (StoreModel.AppEntry e : model.appsOf(currentCategory)) {
+            long id = downloadCenter.downloadIdOf(e.key());
+            if (id <= 0) {
+                continue;
+            }
+            int[] st = downloadCenter.statusOf(id);
+            if (st[0] == DownloadCenter.STATE_FAILED && downloadCenter.canRetryMirror(e.key())) {
+                long next = downloadCenter.retryNextMirror(e);
+                if (next > 0) {
+                    changed = true;
+                    Toast.makeText(this, e.name + " 下载失败，已切换加速通道重试",
+                            Toast.LENGTH_SHORT).show();
+                    handler.removeCallbacks(progressTick);
+                    handler.postDelayed(progressTick, 800);
+                }
+            }
+        }
+        if (changed && appAdapter != null) {
+            appAdapter.notifyDataSetChanged();
+        }
+    }
+
+    private boolean hasActiveDownload() {
+        if (model == null) {
+            return false;
+        }
+        for (StoreModel.AppEntry e : model.appsOf(currentCategory)) {
+            long id = downloadCenter.downloadIdOf(e.key());
+            if (id > 0) {
+                int[] st = downloadCenter.statusOf(id);
+                if (st[0] == DownloadCenter.STATE_RUNNING
+                        || (st[0] == DownloadCenter.STATE_FAILED && downloadCenter.canRetryMirror(e.key()))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (installed != null) {
+            installed.invalidate();
+        }
+        if (appAdapter != null) {
+            appAdapter.notifyDataSetChanged();
+            handler.removeCallbacks(progressTick);
+            if (hasActiveDownload()) {
+                handler.postDelayed(progressTick, 500);
+            }
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        handler.removeCallbacks(progressTick);
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        handler.removeCallbacksAndMessages(null);
+    }
+}

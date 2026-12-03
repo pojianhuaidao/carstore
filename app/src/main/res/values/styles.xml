@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.CarStore" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/page_bg</item>
+        <item name="android:statusBarColor">@color/page_bg</item>
+        <item name="android:navigationBarColor">@color/page_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="colorAccent">@color/accent</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+    </style>
+
+    <style name="AppButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">@dimen/btn_height</item>
+        <item name="android:paddingLeft">@dimen/btn_padding_h</item>
+        <item name="android:paddingRight">@dimen/btn_padding_h</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textSize">@dimen/btn_text</item>
+        <item name="android:textColor">@color/text_on_accent</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:background">@drawable/bg_btn_primary</item>
+    </style>
+</resources>

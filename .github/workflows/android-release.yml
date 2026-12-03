@@ -1,0 +1,82 @@
+name: Android Release
+
+on:
+  push:
+    tags: ['v*']
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 覆盖 versionName（留空则用 build.gradle）
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Prepare build config
+        run: |
+          # 移除本机 aapt2 绝对路径覆盖，CI 使用 SDK 自带版本
+          sed -i '/aapt2FromMavenOverride/d' gradle.properties || true
+          chmod +x gradlew
+
+      - name: Restore fixed keystore
+        run: |
+          mkdir -p app/keystore
+          if [ -n "${{ secrets.CARSTORE_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.CARSTORE_KEYSTORE_BASE64 }}" | base64 -d > app/keystore/carstore.jks
+            echo "使用仓库 Secrets 注入的签名"
+          else
+            echo "使用仓库内固定签名 app/keystore/carstore.jks"
+          fi
+          test -s app/keystore/carstore.jks
+
+      - name: Optional version override
+        if: ${{ github.event.inputs.version_name != '' }}
+        run: |
+          sed -i -E 's/versionName "[^"]*"/versionName "${{ github.event.inputs.version_name }}"/' app/build.gradle
+
+      - name: Build release
+        env:
+          CARSTORE_STORE_PASSWORD: ${{ secrets.CARSTORE_STORE_PASSWORD }}
+          CARSTORE_KEY_ALIAS: ${{ secrets.CARSTORE_KEY_ALIAS }}
+          CARSTORE_KEY_PASSWORD: ${{ secrets.CARSTORE_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Collect APK
+        run: |
+          VERSION=$(grep -oP 'versionName\s+"\K[^"]+' app/build.gradle | head -1)
+          mkdir -p dist
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          cp "$APK" "dist/CarStore-v${VERSION}-arm64-v8a.apk"
+          ls -l dist
+          echo "VERSION=${VERSION}" >> $GITHUB_ENV
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CarStore-v${{ env.VERSION }}-arm64-v8a
+          path: dist/*.apk
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: CarStore ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          files: dist/*.apk
+          generate_release_notes: true
