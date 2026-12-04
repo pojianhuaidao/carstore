@@ -289,6 +289,17 @@ GitHub 在国内直连经常超时，因此所有 `github.com` / `raw.githubuser
 - 商店 launcher 图标采用 B 方案（蓝紫渐变 C 箭头），生成 mdpi / hdpi / xhdpi / xxhdpi / xxxhdpi 与 nodpi 512 全套 ic_launcher(_round).png
 - 版本 1.4.1 / versionCode 6
 
+## 十三、1.4.3 变更（2026-12-04）
+
+- 百度地图车机版按官方 32 位 / 64 位分包拆成两条清单项，直链取自官网 carmap.baidu.com 当前有效字段 `AppApkUrl64` / `AppApkUrl32`：
+  - 64 位（arm64-v8a）：`https://downpack.baidu.com/BaiduMapForAuto_AndroidPhone_x640001.apk`，160.6 MB
+  - 32 位（armeabi-v7a）：`https://downpack.baidu.com/BaiduMapForAuto_AndroidPhone_x320001.apk`，148.8 MB
+- 版本号按 APK 实测核准：`versionName 22.2.1` / `versionCode 1655`（此前 `version` 字段为“最新”，无明确版本）
+- 两包同包名 `com.baidu.naviauto`、同图标（res/D21.png，两者 md5 一致），共用 `assets/icons/com.baidu.naviauto.png`
+- 不再为其配置 `resolveUrl`：旧版官网 JS 仅残留已 403 的 `downapp.baidu.com/original_new/...` 链接，自动解析会命中失效地址，故改为静态官方直链 + 精确版本
+- 清单 `manifestVersion` 升到 1.4.3，应用条数 26
+- 版本 1.4.3 / versionCode 8
+
 ## 十三、CI 出包后流程（换电脑必看）
 
 1. 提交并推送 `main`，打 tag 并推送：`git push origin main` → `git tag v1.4.2` → `git push origin v1.4.2`

@@ -1,3 +1,14 @@
+---
+AIGC:
+    Label: "1"
+    ContentProducer: 001191440300708461136T1XGW3
+    ProduceID: 67425aee6b41b6be2f991b4754092804_644cb24aef9311f1961f525400f8a581
+    ReservedCode1: +U+zuxHMcPHHmNYkYmTxZDq5a7GyxoEaURqzC6JU+J3DicNNS3FQatyJ97VDl3kK6v5lA+CvT7rkAZ1ljmBfHq6As8wXOGe57+xhgatZun3P7Xza7knhL2VxsWIM2ii7+EzIkEVxY9g9rlYi3y+zm9dBzDhGcSZcqABwpP7CCLCX/VkeH1xr7j5xcTA=
+    ContentPropagator: 001191440300708461136T1XGW3
+    PropagateID: 67425aee6b41b6be2f991b4754092804_644cb24aef9311f1961f525400f8a581
+    ReservedCode2: +U+zuxHMcPHHmNYkYmTxZDq5a7GyxoEaURqzC6JU+J3DicNNS3FQatyJ97VDl3kK6v5lA+CvT7rkAZ1ljmBfHq6As8wXOGe57+xhgatZun3P7Xza7knhL2VxsWIM2ii7+EzIkEVxY9g9rlYi3y+zm9dBzDhGcSZcqABwpP7CCLCX/VkeH1xr7j5xcTA=
+---
+
 ﻿# CarStore 交接清单
 
 > 每次 CI 出包后由 tools\after_ci_release.ps1 自动追加一行。APK 统一落在 output\ 目录。
@@ -7,3 +18,4 @@
 | 日期 | Tag | 包名 | versionName / versionCode | ABI | APK | 大小(MB) | SHA-256（前16） | commit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-04 11:30 | v1.4.2 | com.carstore.market | 1.4.2 / 7 | arm64-v8a | CarStore-v1.4.2-arm64-v8a.apk | 3.03 | e30c644e9c6ac1c9 | 0ef03ec |
+*（内容由AI生成，仅供参考）*
