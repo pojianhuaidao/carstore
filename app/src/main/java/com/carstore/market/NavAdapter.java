@@ -29,13 +29,17 @@ public class NavAdapter extends RecyclerView.Adapter<NavAdapter.Holder> {
         this.callback = callback;
     }
 
-    /** 提交新的清单模型：分类与数量同时刷新 */
+    /** 提交新的清单模型：分类与数量同时刷新，空分类（除“全部应用”）不占位 */
     public void submit(StoreModel source) {
         if (source != null) {
             model = source;
         }
         items.clear();
-        items.addAll(model.categories);
+        for (StoreModel.Category c : model.categories) {
+            if ("all".equals(c.id) || model.countOf(c.id) > 0) {
+                items.add(c);
+            }
+        }
         notifyDataSetChanged();
     }
 

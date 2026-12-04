@@ -211,7 +211,12 @@ public class StoreRepository {
                 e.version = o.optString("version", "");
                 e.versionCode = o.optLong("versionCode", 0L);
                 e.summary = o.optString("summary", "");
+                // 详情页字段，旧清单没有时保持空串，界面自动回退
+                e.desc = o.optString("desc", "");
+                e.developer = o.optString("developer", "");
+                e.tag = o.optString("tag", "");
                 e.iconUrl = o.optString("iconUrl", "");
+                e.iconAsset = o.optString("iconAsset", "");
                 e.url = o.optString("url", "");
                 e.size = o.optString("size", "");
                 e.homepage = o.optString("homepage", "");

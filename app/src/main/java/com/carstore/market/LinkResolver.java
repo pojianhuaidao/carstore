@@ -257,6 +257,18 @@ public final class LinkResolver {
         if (!Utils.isEmpty(entry.resolveVersionPath)) {
             version = jsonPath(root, entry.resolveVersionPath.trim());
         }
+        // 接口里存在多个下载资产时（例如同时提供 arm64 与其他架构），用 resolveRegex 精确锚定
+        if (!Utils.isEmpty(entry.resolveRegex)) {
+            try {
+                String picked = deepFindByRegex(root,
+                        Pattern.compile(entry.resolveRegex.trim(), Pattern.CASE_INSENSITIVE), 0);
+                if (!Utils.isEmpty(picked)) {
+                    url = picked;
+                    Log.i(TAG, "按 resolveRegex 命中资产: " + picked);
+                }
+            } catch (Exception ignored) {
+            }
+        }
         if (Utils.isEmpty(url)) {
             url = deepFindApk(root, 0);
         }
@@ -385,8 +397,55 @@ public final class LinkResolver {
         return null;
     }
 
-    // ---------------------------------------------------------------- 网络与字符串工具
+    /** 深度遍历 JSON，返回第一个“匹配正则的 APK 直链”，优先完整 URL，其次相对路径 */
+    private static String deepFindByRegex(Object node, Pattern pattern, int depth) {
+        String hit = scanRegex(node, pattern, depth, true);
+        return hit != null ? hit : scanRegex(node, pattern, depth, false);
+    }
 
+    /** 按需只接受 http(s) 开头的结果，避免误取资产文件名这类裸字符串 */
+    private static String scanRegex(Object node, Pattern pattern, int depth, boolean absoluteOnly) {
+        if (node == null || depth > 6) {
+            return null;
+        }
+        if (node instanceof JSONObject) {
+            JSONObject obj = (JSONObject) node;
+            Iterator<String> it = obj.keys();
+            while (it.hasNext()) {
+                String hit = scanRegex(obj.opt(it.next()), pattern, depth + 1, absoluteOnly);
+                if (hit != null) {
+                    return hit;
+                }
+            }
+            return null;
+        }
+        if (node instanceof JSONArray) {
+            JSONArray arr = (JSONArray) node;
+            for (int i = 0; i < arr.length(); i++) {
+                String hit = scanRegex(arr.opt(i), pattern, depth + 1, absoluteOnly);
+                if (hit != null) {
+                    return hit;
+                }
+            }
+            return null;
+        }
+        if (node instanceof String) {
+            String s = ((String) node).trim();
+            String plain = unescape(s);
+            if (!looksLikeApk(plain)) {
+                return null;
+            }
+            if (absoluteOnly && !plain.toLowerCase(Locale.US).startsWith("http")) {
+                return null;
+            }
+            if (pattern.matcher(plain).find()) {
+                return s;
+            }
+        }
+        return null;
+    }
+
+    // ---------------------------------------------------------------- 网络与字符串工具
     /** 页面/接口抓取结果 */
     private static final class Page {
         String body;

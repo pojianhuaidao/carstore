@@ -39,19 +39,26 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
     private TextView tvEmptyHint;
     private ImageView btnRefresh;
     private ImageView btnAbout;
+    private android.widget.EditText etSearch;
+    private ImageView btnClearSearch;
     private GridLayoutManager gridLayoutManager;
 
     private String currentCategory = "all";
+    /** 搜索关键字，非空时列表只显示匹配项，分类侧栏保持原样 */
+    private String keyword = "";
     private int lastRvWidth = 0;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     /** 正在解析官方最新直链的条目 key，避免重复点击并发解析 */
     private final java.util.HashSet<String> resolvingKeys = new java.util.HashSet<>();
+    /** 已经从安装包里提取过自带图标的条目，避免重复解析 */
+    private final java.util.HashSet<String> iconExtracted = new java.util.HashSet<>();
     private final Runnable progressTick = new Runnable() {
         @Override
         public void run() {
             if (appAdapter != null && rvApps != null) {
                 autoRetryMirrors();
+                extractIconsFromDoneApks();
                 appAdapter.refreshVisible(rvApps);
                 if (hasActiveDownload()) {
                     handler.postDelayed(this, 800);
@@ -74,6 +81,7 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
         setupLists();
         loadManifest(false);
         UpdateChecker.autoCheckIfEnabled(this);
+        handler.postDelayed(this::extractIconsFromDoneApks, 1500);
     }
 
     private void bindViews() {
@@ -88,6 +96,25 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
         tvEmptyHint = findViewById(R.id.tvEmptyHint);
         btnRefresh = findViewById(R.id.btnRefresh);
         btnAbout = findViewById(R.id.btnAbout);
+        etSearch = findViewById(R.id.etSearch);
+        btnClearSearch = findViewById(R.id.btnClearSearch);
+        etSearch.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                keyword = s == null ? "" : s.toString();
+                btnClearSearch.setVisibility(keyword.trim().isEmpty() ? View.GONE : View.VISIBLE);
+                renderCategory();
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+            }
+        });
+        btnClearSearch.setOnClickListener(v -> etSearch.setText(""));
         btnAbout.setOnClickListener(v -> startActivity(new Intent(MainActivity.this, AboutActivity.class)));
 
         btnRefresh.setOnClickListener(v -> loadManifest(true));
@@ -213,27 +240,90 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
         renderCategory();
     }
 
+    /** 下载完成的安装包就地解出软件自带图标，卡片不再退化成首字母块 */
+    private void extractIconsFromDoneApks() {
+        if (model == null || model.apps.isEmpty()) {
+            return;
+        }
+        boolean changed = false;
+        for (StoreModel.AppEntry e : model.apps) {
+            String key = e.key();
+            if (iconExtracted.contains(key)) {
+                continue;
+            }
+            long id = downloadCenter.downloadIdOf(key);
+            int[] st = downloadCenter.statusOf(id);
+            if (st == null || st.length == 0 || st[0] != DownloadCenter.STATE_DONE) {
+                continue;
+            }
+            File apk = downloadCenter.apkFileOf(id);
+            if (apk == null || !apk.isFile()) {
+                continue;
+            }
+            iconExtracted.add(key);
+            IconStore.get(this).putFromApk(e, apk);
+            changed = true;
+        }
+        if (changed && appAdapter != null) {
+            handler.postDelayed(() -> appAdapter.notifyDataSetChanged(), 1200);
+        }
+    }
+
     private void renderCategory() {
         StoreModel.Category c = model.categoryOf(currentCategory);
         String title = c == null ? "全部" : c.name;
-        tvTitle.setText(title);
         java.util.List<StoreModel.AppEntry> list = model.appsOf(currentCategory);
+        final String kw = keyword == null ? "" : keyword.trim().toLowerCase();
+        if (!kw.isEmpty()) {
+            java.util.List<StoreModel.AppEntry> filtered = new java.util.ArrayList<>();
+            for (StoreModel.AppEntry e : list) {
+                if (matchesKeyword(e, kw)) {
+                    filtered.add(e);
+                }
+            }
+            list = filtered;
+            title = "搜索：" + keyword.trim();
+        }
+        tvTitle.setText(title);
         tvCount.setText(getString(R.string.count_format, list.size()));
         appAdapter.submit(list);
         boolean empty = list.isEmpty();
         emptyView.setVisibility(empty ? View.VISIBLE : View.GONE);
         rvApps.setVisibility(empty ? View.GONE : View.VISIBLE);
         if (empty) {
-            tvEmpty.setText(R.string.empty_title);
-            tvEmptyHint.setText(R.string.empty_hint);
+            if (!kw.isEmpty()) {
+                tvEmpty.setText(R.string.search_empty);
+                tvEmptyHint.setText(R.string.search_empty_hint);
+            } else {
+                tvEmpty.setText(R.string.empty_title);
+                tvEmptyHint.setText(R.string.empty_hint);
+            }
         }
         rvApps.scrollToPosition(0);
+    }
+
+    /** 关键字匹配：应用名、包名、简介、开发者任一命中即可 */
+    private boolean matchesKeyword(StoreModel.AppEntry e, String kw) {
+        return containsIgnoreCase(e.name, kw)
+                || containsIgnoreCase(e.packageName, kw)
+                || containsIgnoreCase(e.summary, kw)
+                || containsIgnoreCase(e.developer, kw);
+    }
+
+    private static boolean containsIgnoreCase(String src, String kw) {
+        return src != null && src.toLowerCase().contains(kw);
     }
 
     @Override
     public void onCategorySelected(StoreModel.Category category) {
         currentCategory = category.id;
         renderCategory();
+    }
+
+    @Override
+    public void onOpenDetail(StoreModel.AppEntry entry) {
+        // 点条目本体：进软件简介页，页内可看实时版本并直接下载
+        AppDetailActivity.open(this, entry);
     }
 
     @Override

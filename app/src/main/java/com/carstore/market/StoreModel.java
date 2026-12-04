@@ -1,5 +1,6 @@
 package com.carstore.market;
 
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -49,7 +50,10 @@ public class StoreModel {
         public String icon = "all";
     }
 
-    public static class AppEntry {
+    public static class AppEntry implements Serializable {
+
+        private static final long serialVersionUID = 1L;
+
         public String name = "";
         public String packageName = "";
         public String category = "all";
@@ -57,8 +61,16 @@ public class StoreModel {
         public long versionCode = 0L;
         /** 一句话简介 */
         public String summary = "";
+        /** 详细介绍，详情页展示，可留空（留空回退 summary） */
+        public String desc = "";
+        /** 开发者 / 发行方，详情页展示，可留空 */
+        public String developer = "";
+        /** 角标文字，如 官方 / 开源 / 车机版，可留空 */
+        public String tag = "";
         /** 图标网络地址，可留空，留空时显示首字母色块 */
         public String iconUrl = "";
+        /** 内置图标文件名（assets/icons 下），可留空，默认用 包名.png */
+        public String iconAsset = "";
         /** 下载地址：.apk 直链或官方下载页，均由清单配置 */
         public String url = "";
         /** 安装包大小，如 65.2 MB，可留空 */
@@ -112,6 +124,10 @@ public class StoreModel {
                 base = "app";
             }
             base = base.replaceAll("[^A-Za-z0-9._-]", "_");
+            // 纯中文名会被全部替换成下划线，此时用短哈希保证文件名可读可区分
+            if (base.replace("_", "").replace(".", "").isEmpty()) {
+                base = "app" + Integer.toHexString(Math.abs(key().hashCode()));
+            }
             if (version != null && !version.trim().isEmpty()) {
                 base = base + "_" + version.trim().replaceAll("[^A-Za-z0-9._-]", "_");
             }

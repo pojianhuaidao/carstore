@@ -148,13 +148,16 @@ AIGC:
 
 ## 四、已内置应用与下载来源
 
-清单当前共 20 个应用（导航 4 / 影音 10 / 车机互联 5 / 生活 1），全部为第三方应用，下载来源均为官方渠道：
+清单当前共 25 个应用（导航 4 / 影音 12 / 车机互联 6 / 工具 3），全部为第三方应用，下载来源均为官方渠道：
 
 | 应用 | 链接类型 |
 |---|---|
 | 高德地图车机版 9.5.0 / 9.1.0（32 位兼容） | 官方 APK 直链（mapdownload.autonavi.com） |
-| QQ音乐车载版 3.17.0.5 / 车载 TV 版 9.0.0.39 | 官方 APK 直链（dldir1.qq.com） |
-| 酷我音乐车机版、酷狗音乐、网易云音乐、喜马拉雅、哔哩哔哩、百度 CarLife+、微信、百度地图 | 官方下载页入口（这些站点直链由 JS 动态生成或需登录，故指向官方页面，按钮为「前往」） |
+| QQ音乐车载版 / 车载 TV 版 | 官方 APK 直链（dldir1.qq.com） |
+| 酷狗音乐车载版、网易云音乐车载版、喜马拉雅、哔哩哔哩 | 官方下载页动态解析（html 模式） |
+| 百度地图车机版、酷我音乐车载公版 / 极简版 | 官网动态解析，解析不到自动打开官方下载页 |
+| HiCar / MiAuto / DiPlay / CarLink / iCar / HyperCar | GitHub Release 直链（含镜像加速） |
+| 洛雪音乐（自建） | GitHub Release 动态解析，`resolveRegex` 锁定 arm64-v8a 包 |
 
 需要把某个页面入口换成直链时，直接把 `url` 改成官方 APK 地址即可，界面会自动把按钮切换成「下载」；
 如果官方直链会随版本变化（带时间戳或版本号），改用 `resolveUrl` 让它每次下载前实时解析，见第三章。
@@ -234,7 +237,27 @@ GitHub 在国内直连经常超时，因此所有 `github.com` / `raw.githubuser
   `28fd29f0dd794bb51b2c604b4d48892554af60a84e84bb2a3fef0206da98c294`
   （与 1.1.0 一致，升级可直接覆盖安装）
 
-## 十一、1.2.0 变更
+## 十一、1.4.0 变更
+
+- 离线图标入库：后台下载清单内全部官方安装包（约 1.85GB，缓存于 `_apk_cache/`），用 `pyaxmlparser` 按 `resources.arsc` 精确解析 launcher icon（含 adaptive-icon 图层合成），提取 23 张 192px PNG 放入 `app/src/main/assets/icons/<包名>.png`，清单逐条写 `iconAsset`，未安装状态即可显示软件自带的真实图标
+- 清单按真实 APK 校正包名与版本号：百度地图车机版 `com.baidu.naviauto`、酷我车载 `cn.kuwo.kwmusiccar`、网易云车载 `com.netease.cloudmusic.iot`、喜马拉雅车载 `com.ximalaya.ting.android.car`、哔哩哔哩 `tv.danmaku.bili`、哔哩哔哩TV `com.xiaodianshi.tv.yst`、iCar `com.yenole.icar`、HyperCar `io.github.hypercar`、迅雷TV `com.xunlei.downloadprovider.hd`、央视影音 `cn.cntvhd`、乐播投屏 `com.hpplay.happyplay.aw`、抖音 `com.ss.android.ugc.aweme.mobile`
+- 新增 `tools/fetch_icons.py`（批量下载）、`tools/px_icon.py`（图标精确提取）、`tools/merge_icons.py`（入库回写清单）
+- 酷我音乐车载极简版官方无独立下载入口，图标沿用公版
+- 版本 1.4.0 / versionCode 5
+
+## 十二、1.3.0 变更
+
+- 新增应用详情页：列表点击卡片进入详情，显示图标、名称、版本（下载前实时探测官方最新版本号）、体积、包名、开发者、简介与来源，页内可直接下载 / 安装 / 打开
+- 应用动作抽成 `AppActions`，列表页与详情页共用同一套下载、镜像、安装逻辑
+- 图标改为优先使用软件自带图标：已安装应用直接读取；已下载的 APK 用 `PackageInfo.loadIcon` 解出 launcher 图标并缓存；取不到时用品牌渐变首字母徽标兜底
+- 新增 `resolveRegex`：GitHub Release 多资产时按资产名正则精确取包，避免抓到错架构或非主包
+- 下架微信（车机端不可用）
+- 清单更新至 25 个应用：新增洛雪音乐（自建）、iCar、HyperCar、哔哩哔哩 TV 版、QQ音乐车载 TV 版、迅雷 TV 版、央视影音大屏版、乐播投屏、抖音等
+- 失效静态直链（百度地图车机版、酷我音乐车载公版 / 极简版）改为官网动态解析，解析不到时直接打开官方下载页，不再报下载失败
+- 无应用分类自动隐藏，新增搜索框
+- 版本 1.3.0 / versionCode 4
+
+## 十二、1.2.0 变更
 
 - 修复左侧分类数量恒为 0：`NavAdapter` 改为随 `submit(model)` 同步模型引用，不再持有初始空模型
 - 隐藏侧栏底部「清单：apps.json」提示（控件保留，`visibility=gone`），外部清单仍可长按刷新按钮导出
@@ -243,7 +266,7 @@ GitHub 在国内直连经常超时，因此所有 `github.com` / `raw.githubuser
 - 新增关于页：版本、项目地址、检查更新、启动自动检查更新开关
 - 版本 1.2.0 / versionCode 3
 
-## 十二、权限
+## 十三、权限
 
 - `INTERNET`、`ACCESS_NETWORK_STATE`：加载在线清单与图标、下载 APK
 - `REQUEST_INSTALL_PACKAGES`：调起系统安装器
@@ -252,3 +275,31 @@ GitHub 在国内直连经常超时，因此所有 `github.com` / `raw.githubuser
 首次安装 APK 时系统会要求「允许安装未知来源应用」，点允许即可。
 *（内容由AI生成，仅供参考）*
 *（内容由AI生成，仅供参考）*
+
+
+## 十二、1.4.2 变更（2026-12-04）
+
+- 咪咕音乐车机版升级为官方最新 **8.11.0 / versionCode 5470**。原 8.9.6 直链位于 `z85.198274.com`（第三方站点，非咪咕官方 CDN），已替换为咪咕官方分发域名：`https://d.musicapp.migu.cn/upload/fbpt_rsync_apps/local/signed/MobileMusic8110/MobileMusic8110_014000D_20261202141933798.apk`
+- 官网（music.migu.cn）当前无独立车机版安装包，各第三方站点所称“车机版”实为同一包名 `cmccwm.mobilemusic` 的全量包。清单保留“咪咕音乐车机版”名称以便识别，summary 中注明来源为官网全量包（含 arm64-v8a）。
+- 重新提取咪咕 launcher 图标（res/drawable-xxxhdpi-v4/logo.webp，512×512 → 192px PNG），覆盖 `assets/icons/cmccwm.mobilemusic.png`
+- 清单 `manifestVersion` 升到 1.4.2，应用条数仍为 25
+- 版本 1.4.2 / versionCode 7
+
+### 1.4.1 变更
+
+- 商店 launcher 图标采用 B 方案（蓝紫渐变 C 箭头），生成 mdpi / hdpi / xhdpi / xxhdpi / xxxhdpi 与 nodpi 512 全套 ic_launcher(_round).png
+- 版本 1.4.1 / versionCode 6
+
+## 十三、CI 出包后流程（换电脑必看）
+
+1. 提交并推送 `main`，打 tag 并推送：`git push origin main` → `git tag v1.4.2` → `git push origin v1.4.2`
+2. GitHub Actions（`.github/workflows/android-release.yml`）自动构建：固定签名、仅 arm64-v8a、产物 `CarStore-v<version>-arm64-v8a.apk`，tag 触发时自动发布 Release
+3. 出包后执行归档脚本，一步完成「拉 APK 到项目 output → aapt 校验 → 更新交接清单 → 同步归档」：
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File tools\after_ci_release.ps1 -Tag v1.4.2
+   ```
+4. 产物落点：`D:\project\CarStore\output\CarStore-v<version>-arm64-v8a.apk`
+5. 交接清单：`D:\project\CarStore\HANDOVER.md`（脚本每次自动追加一行版本记录）
+6. 归档镜像：`D:\project\CarStore_Archive`（工程 + output + 移机说明.md，换电脑直接拷贝该目录）
+
+> 远端无 `gh` CLI 时脚本走 GitHub REST API + Invoke-WebRequest，公开仓库无需登录凭证。

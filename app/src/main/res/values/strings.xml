@@ -6,6 +6,10 @@
     <string name="count_format">共 %1$d 款</string>
     <string name="empty_title">该分类下暂时没有应用</string>
     <string name="empty_hint">编辑 apps.json 后点击右上角刷新即可载入</string>
+    <string name="search_hint">搜索应用名、包名或关键词</string>
+    <string name="search_clear">清除搜索</string>
+    <string name="search_empty">没有匹配的应用</string>
+    <string name="search_empty_hint">换个关键词再试，或清除搜索返回分类列表</string>
     <string name="action_download">下载</string>
     <string name="action_open">打开</string>
     <string name="action_update">更新</string>

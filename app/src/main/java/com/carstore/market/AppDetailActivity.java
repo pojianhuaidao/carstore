@@ -1,0 +1,333 @@
+package com.carstore.market;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.widget.Button;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+/**
+ * 应用详情页：从列表点条目进入，展示自带图标、官方实时版本号与软件简介，
+ * 并且在这个页面里就能直接下载 / 安装 / 打开，不用退回列表。
+ */
+public class AppDetailActivity extends Activity implements AppActions.Callback {
+
+    public static final String EXTRA_ENTRY = "entry";
+
+    private StoreModel.AppEntry entry;
+    private DownloadCenter downloadCenter;
+    private InstalledApps installed;
+
+    private ImageView ivIcon;
+    private TextView tvLetter;
+    private TextView tvName;
+    private TextView tvTag;
+    private TextView tvDeveloper;
+    private TextView tvPackage;
+    private TextView tvVersion;
+    private TextView tvVersionState;
+    private TextView tvSize;
+    private TextView tvSource;
+    private TextView tvSummary;
+    private TextView tvDesc;
+    private Button btnAction;
+    private Button btnPage;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private boolean probing = false;
+
+    /** 定时刷新下载进度 */
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            refreshAction();
+            handler.postDelayed(this, 800);
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_app_detail);
+
+        Object extra = getIntent() == null ? null : getIntent().getSerializableExtra(EXTRA_ENTRY);
+        if (extra instanceof StoreModel.AppEntry) {
+            entry = (StoreModel.AppEntry) extra;
+        }
+        if (entry == null) {
+            Toast.makeText(this, "应用信息缺失", Toast.LENGTH_SHORT).show();
+            finish();
+            return;
+        }
+
+        downloadCenter = new DownloadCenter(this);
+        installed = new InstalledApps(this);
+
+        ivIcon = findViewById(R.id.ivIcon);
+        tvLetter = findViewById(R.id.tvLetter);
+        tvName = findViewById(R.id.tvName);
+        tvTag = findViewById(R.id.tvTag);
+        tvDeveloper = findViewById(R.id.tvDeveloper);
+        tvPackage = findViewById(R.id.tvPackage);
+        tvVersion = findViewById(R.id.tvVersion);
+        tvVersionState = findViewById(R.id.tvVersionState);
+        tvSize = findViewById(R.id.tvSize);
+        tvSource = findViewById(R.id.tvSource);
+        tvSummary = findViewById(R.id.tvSummary);
+        tvDesc = findViewById(R.id.tvDesc);
+        btnAction = findViewById(R.id.btnAction);
+        btnPage = findViewById(R.id.btnPage);
+
+        ImageButton back = findViewById(R.id.btnBack);
+        back.setOnClickListener(v -> finish());
+
+        bindHeader();
+        bindInfo();
+
+        btnAction.setOnClickListener(v -> onActionClick());
+        btnPage.setOnClickListener(v -> {
+            String page = !Utils.isEmpty(entry.homepage) ? entry.homepage : entry.url;
+            if (Utils.isEmpty(page)) {
+                Toast.makeText(this, "该应用没有配置官方地址", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            try {
+                ApkInstaller.openUrl(this, page);
+            } catch (Exception e) {
+                Toast.makeText(this, "打不开官方页面：" + e.getMessage(), Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        refreshAction();
+        probeVersion();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        installed.invalidate();
+        refreshAction();
+        handler.removeCallbacks(tick);
+        handler.postDelayed(tick, 800);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        handler.removeCallbacks(tick);
+    }
+
+    // ------------------------------------------------------------ 界面
+
+    private void bindHeader() {
+        tvName.setText(entry.name == null ? "" : entry.name);
+
+        if (!Utils.isEmpty(entry.tag)) {
+            tvTag.setText(entry.tag.trim());
+            tvTag.setVisibility(View.VISIBLE);
+        } else {
+            tvTag.setVisibility(View.GONE);
+        }
+
+        if (!Utils.isEmpty(entry.developer)) {
+            tvDeveloper.setText(entry.developer.trim());
+            tvDeveloper.setVisibility(View.VISIBLE);
+        } else {
+            tvDeveloper.setVisibility(View.GONE);
+        }
+
+        if (!Utils.isEmpty(entry.packageName)) {
+            tvPackage.setText(entry.packageName.trim());
+            tvPackage.setVisibility(View.VISIBLE);
+        } else {
+            tvPackage.setVisibility(View.GONE);
+        }
+
+        // 图标：已安装取系统图标，其次随包内置图标，最后网络图与品牌渐变首字母
+        tvLetter.setVisibility(View.GONE);
+        ivIcon.setVisibility(View.VISIBLE);
+        BrandBadge.apply(tvLetter, entry);
+        IconStore.get(this).bind(entry, ivIcon, () -> {
+            ivIcon.setVisibility(View.GONE);
+            tvLetter.setVisibility(View.VISIBLE);
+        });
+    }
+
+    private void bindInfo() {
+        tvVersion.setText(Utils.isEmpty(entry.version) ? "—" : entry.version);
+        tvSize.setText(Utils.isEmpty(entry.size) ? "—" : entry.size);
+
+        String source;
+        if (entry.hasResolver()) {
+            boolean github = entry.resolveUrl != null && entry.resolveUrl.toLowerCase().contains("github");
+            source = github ? "官方发布页（实时解析）" : "官方渠道（实时解析）";
+        } else if (entry.isDirectApk()) {
+            source = "官方直链";
+        } else {
+            source = "官方下载页";
+        }
+        tvSource.setText(source);
+
+        if (!Utils.isEmpty(entry.summary)) {
+            tvSummary.setText(entry.summary.trim());
+            tvSummary.setVisibility(View.VISIBLE);
+        } else {
+            tvSummary.setVisibility(View.GONE);
+        }
+
+        if (!Utils.isEmpty(entry.desc)) {
+            tvDesc.setText(entry.desc.trim().replace("\\n", "\n"));
+            tvDesc.setVisibility(View.VISIBLE);
+        } else {
+            tvDesc.setVisibility(View.GONE);
+        }
+
+        String page = !Utils.isEmpty(entry.homepage) ? entry.homepage : entry.url;
+        btnPage.setVisibility(Utils.isEmpty(page) ? View.GONE : View.VISIBLE);
+    }
+
+    /** 去官方渠道取最新版本号，取到后覆盖显示 */
+    private void probeVersion() {
+        if (probing) {
+            return;
+        }
+        VersionProbe.Result cached = VersionProbe.cached(this, entry);
+        if (cached != null && cached.isOk()) {
+            applyVersion(cached);
+            return;
+        }
+        // 纯静态直链且清单已写版本，就不必每次都去探测
+        if (!entry.hasResolver() && !Utils.isEmpty(entry.version)) {
+            tvVersionState.setText("清单标注");
+            return;
+        }
+        probing = true;
+        tvVersionState.setText("检测中…");
+        VersionProbe.probeAsync(this, entry, result -> {
+            probing = false;
+            if (isFinishing()) {
+                return;
+            }
+            if (result != null && result.isOk()) {
+                applyVersion(result);
+            } else if (!Utils.isEmpty(entry.version)) {
+                tvVersion.setText(entry.version);
+                tvVersionState.setText("清单标注");
+            } else {
+                tvVersionState.setText("暂未取到");
+            }
+        });
+    }
+
+    private void applyVersion(VersionProbe.Result result) {
+        tvVersion.setText(result.version);
+        String label = Utils.isEmpty(result.source) ? "官方最新" : result.source + "最新";
+        // 本机已装版本低于官方最新时给出提示，方便用户判断要不要更新
+        String local = AppActions.installedVersion(this, entry.packageName);
+        if (!Utils.isEmpty(local) && !local.equals(result.version)) {
+            label = "本机 " + local + " · " + label + " " + result.version;
+        }
+        tvVersionState.setText(label);
+    }
+
+    /** 根据下载 / 安装状态刷新主按钮 */
+    private void refreshAction() {
+        if (entry == null || btnAction == null) {
+            return;
+        }
+        long id = downloadCenter.downloadIdOf(entry.key());
+        int[] st = id > 0 ? downloadCenter.statusOf(id) : null;
+
+        if (st != null && st[0] == DownloadCenter.STATE_RUNNING) {
+            btnAction.setEnabled(true);
+            btnAction.setText("下载中 " + st[1] + "%");
+            return;
+        }
+        if (st != null && st[0] == DownloadCenter.STATE_DONE) {
+            btnAction.setEnabled(true);
+            btnAction.setText("安装");
+            return;
+        }
+        if (st != null && st[0] == DownloadCenter.STATE_FAILED) {
+            btnAction.setEnabled(true);
+            btnAction.setText("重新下载");
+            return;
+        }
+
+        InstalledApps.Info info = installed.query(entry.packageName);
+        if (info != null && info.installed) {
+            String local = info.versionName == null ? "" : info.versionName;
+            if (!Utils.isEmpty(entry.version) && !Utils.isEmpty(local) && !local.equals(entry.version)) {
+                btnAction.setText("更新");
+            } else {
+                btnAction.setText("打开");
+            }
+            btnAction.setEnabled(true);
+            return;
+        }
+
+        btnAction.setEnabled(entry.canDownload());
+        btnAction.setText(entry.canDownload() ? "下载" : "前往官网");
+    }
+
+    private void onActionClick() {
+        if (entry == null) {
+            return;
+        }
+        long id = downloadCenter.downloadIdOf(entry.key());
+        int[] st = id > 0 ? downloadCenter.statusOf(id) : null;
+
+        if (st != null && st[0] == DownloadCenter.STATE_RUNNING) {
+            AppActions.cancel(this, downloadCenter, entry, this);
+            return;
+        }
+        if (st != null && st[0] == DownloadCenter.STATE_DONE) {
+            AppActions.install(this, downloadCenter, entry, this);
+            return;
+        }
+        InstalledApps.Info info = installed.query(entry.packageName);
+        if (info != null && info.installed && (st == null || st[0] == DownloadCenter.STATE_NONE)) {
+            AppActions.open(this, entry, this);
+            return;
+        }
+        if (!entry.canDownload()) {
+            String page = !Utils.isEmpty(entry.homepage) ? entry.homepage : entry.url;
+            if (!Utils.isEmpty(page)) {
+                ApkInstaller.openUrl(this, page);
+            }
+            return;
+        }
+        AppActions.download(this, downloadCenter, entry, this);
+    }
+
+    // ------------------------------------------------------------ 回调用
+
+    @Override
+    public void onChanged() {
+        refreshAction();
+        installed.invalidate();
+    }
+
+    @Override
+    public void onMessage(String message) {
+        if (!isFinishing() && !Utils.isEmpty(message)) {
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** 供列表页统一跳转 */
+    public static void open(Activity from, StoreModel.AppEntry entry) {
+        if (from == null || entry == null) {
+            return;
+        }
+        Intent it = new Intent(from, AppDetailActivity.class);
+        it.putExtra(EXTRA_ENTRY, entry);
+        from.startActivity(it);
+    }
+}

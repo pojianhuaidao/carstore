@@ -26,7 +26,11 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
     public static final int S_PAGE = 6;
 
     public interface Callback {
+        /** 点右侧操作按钮：下载 / 安装 / 打开 / 重试 / 前往 */
         void onAction(StoreModel.AppEntry entry, int state);
+
+        /** 点条目本体：进入软件简介页 */
+        void onOpenDetail(StoreModel.AppEntry entry);
     }
 
     private static final int[] PALETTE = {
@@ -99,10 +103,8 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         bindIcon(h, e);
         bindAction(h.itemView, e);
 
-        h.itemView.setOnClickListener(v -> {
-            int state = stateOf(e);
-            callback.onAction(e, state);
-        });
+        // 条目本体：进简介页
+        h.itemView.setOnClickListener(v -> callback.onOpenDetail(e));
         h.itemView.setOnLongClickListener(v -> {
             if (!Utils.isEmpty(e.homepage)) {
                 ApkInstaller.openUrl(ctx, e.homepage);
@@ -113,30 +115,17 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
     }
 
     private void bindIcon(Holder h, StoreModel.AppEntry e) {
-        boolean hasRemote = !Utils.isEmpty(e.iconUrl);
-        h.letter.setText(firstLetter(e.name));
-        int color = PALETTE[Math.abs(e.key().hashCode()) % PALETTE.length];
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(color);
-        bg.setCornerRadius(Utils.dp(ctx, ctx.getResources().getInteger(R.integer.icon_corner_radius)));
-        h.letter.setBackground(bg);
-        if (hasRemote) {
-            h.letter.setVisibility(View.GONE);
-            h.icon.setVisibility(View.VISIBLE);
-            h.icon.setImageDrawable(null);
-            ImageLoader.get().load(e.iconUrl, h.icon);
-        } else {
+        // 首字母徽标作为兜底：品牌渐变底 + 首字母，风格统一且不再是一块纯色
+        BrandBadge.apply(h.letter, e);
+
+        // 统一走软件自带图标：已安装取系统图标 → 随包内置图标 → 本地缓存 → 清单网络图标
+        h.icon.setImageDrawable(null);
+        h.icon.setVisibility(View.VISIBLE);
+        h.letter.setVisibility(View.GONE);
+        IconStore.get(ctx).bind(e, h.icon, () -> {
             h.icon.setVisibility(View.GONE);
             h.letter.setVisibility(View.VISIBLE);
-        }
-    }
-
-    private String firstLetter(String name) {
-        if (Utils.isEmpty(name)) {
-            return "?";
-        }
-        String t = name.trim();
-        return t.substring(0, 1).toUpperCase();
+        });
     }
 
     private void bindAction(View itemView, StoreModel.AppEntry e) {
@@ -182,6 +171,8 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         btn.setBackgroundResource(bgRes);
         btn.setTextColor(androidx.core.content.ContextCompat.getColor(ctx,
                 bgRes == R.drawable.bg_btn_ghost ? R.color.accent : R.color.text_on_accent));
+        // 按钮自己消费点击，避免冒泡到条目本体而误进详情页
+        btn.setOnClickListener(v -> callback.onAction(e, stateOf(e)));
     }
 
     /** 计算条目状态 */
