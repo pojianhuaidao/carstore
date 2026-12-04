@@ -10,3 +10,8 @@ captures/
 build.log
 build.err
 *.hprof
+
+# 出包产物与脚本缓存
+output/
+tools/__pycache__/
+*.pyc

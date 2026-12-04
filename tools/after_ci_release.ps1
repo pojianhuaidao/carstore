@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     CI 出包后处理脚本：拉取 GitHub Release 的 APK 到项目 output、校验版本、更新交接清单、同步归档。
 
@@ -57,17 +57,18 @@ $date = Get-Date -Format "yyyy-MM-dd HH:mm"
 # --- 4. 更新交接清单 ---
 Write-Host "[4/5] 更新交接清单 HANDOVER.md"
 $handover = Join-Path $ProjectDir "HANDOVER.md"
-if (-not (Test-Path $handover)) {
-    @"
+$header = @'
 # CarStore 交接清单
 
-> 每次 CI 出包后由 ``tools\after_ci_release.ps1`` 自动追加一行。APK 统一落在 ``output\``。
+> 每次 CI 出包后由 tools\after_ci_release.ps1 自动追加一行。APK 统一落在 output\ 目录。
 
 ## 出包记录
 
 | 日期 | Tag | 包名 | versionName / versionCode | ABI | APK | 大小(MB) | SHA-256（前16） | commit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-"@ | Set-Content -Path $handover -Encoding UTF8
+'@
+if (-not (Test-Path $handover)) {
+    $header | Set-Content -Path $handover -Encoding UTF8
 }
 $verName = if ($pkg -match "versionName='([^']*)'") { $matches[1] } else { "?" }
 $verCode = if ($pkg -match "versionCode='([^']*)'") { $matches[1] } else { "?" }
