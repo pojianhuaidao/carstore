@@ -209,6 +209,7 @@ public class StoreRepository {
                 e.packageName = o.optString("packageName", "");
                 e.category = o.optString("category", "");
                 e.version = o.optString("version", "");
+                e.versionName = o.optString("versionName", "");
                 e.versionCode = o.optLong("versionCode", 0L);
                 e.summary = o.optString("summary", "");
                 // 详情页字段，旧清单没有时保持空串，界面自动回退

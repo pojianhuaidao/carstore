@@ -88,14 +88,55 @@ public final class VersionProbe {
 
     // ------------------------------------------------------------ 缓存
 
+    /** 内存缓存项：列表每次绑定都要读版本，避免每次都走 SharedPreferences */
+    private static final class Mem {
+        final Result result;
+        final long at;
+
+        Mem(Result result, long at) {
+            this.result = result;
+            this.at = at;
+        }
+    }
+
+    private static final java.util.Map<String, Mem> MEM = new java.util.HashMap<>();
+
     private static String cacheKey(StoreModel.AppEntry entry) {
         return "vp_" + entry.key();
+    }
+
+    /**
+     * 列表与详情页共用的版本展示值：优先已探测到的官方最新版本，回退清单标注版本。
+     * 保证同一应用在两处显示完全一致。
+     */
+    public static String displayVersion(Context context, StoreModel.AppEntry entry) {
+        if (entry == null) {
+            return "";
+        }
+        Result c = cached(context, entry);
+        if (c != null && c.isOk()) {
+            String v = Utils.cleanVersion(c.version);
+            if (!Utils.isEmpty(v)) {
+                return "v" + v;
+            }
+        }
+        return Utils.displayVersion(entry);
     }
 
     /** 读取未过期的缓存版本，没有则返回 null */
     public static Result cached(Context context, StoreModel.AppEntry entry) {
         if (context == null || entry == null) {
             return null;
+        }
+        String memKey = cacheKey(entry);
+        synchronized (MEM) {
+            Mem mem = MEM.get(memKey);
+            if (mem != null) {
+                if (System.currentTimeMillis() - mem.at <= CACHE_TTL_MS) {
+                    return mem.result;
+                }
+                MEM.remove(memKey);
+            }
         }
         try {
             android.content.SharedPreferences p = context.getSharedPreferences("version_probe", 0);
@@ -109,7 +150,11 @@ public final class VersionProbe {
             if (Utils.isEmpty(v)) {
                 return null;
             }
-            return new Result(v, s, u);
+            Result r = new Result(v, s, u);
+            synchronized (MEM) {
+                MEM.put(memKey, new Mem(r, at));
+            }
+            return r;
         } catch (Exception e) {
             return null;
         }
@@ -118,6 +163,9 @@ public final class VersionProbe {
     private static void save(Context context, StoreModel.AppEntry entry, Result r) {
         if (context == null || entry == null || r == null || !r.isOk()) {
             return;
+        }
+        synchronized (MEM) {
+            MEM.put(cacheKey(entry), new Mem(r, System.currentTimeMillis()));
         }
         try {
             context.getSharedPreferences("version_probe", 0).edit()

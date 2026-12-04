@@ -25,4 +25,47 @@ public final class Utils {
     public static String safe(String s) {
         return s == null ? "" : s;
     }
+
+    /**
+     * 版本号规范化：去掉前导 v、空格，并过滤「最新」「待更新」这类中文占位文案。
+     * 返回空串表示该字段不是可展示的版本号。
+     */
+    public static String cleanVersion(String v) {
+        if (isEmpty(v)) {
+            return "";
+        }
+        String s = v.trim();
+        if (s.startsWith("v") || s.startsWith("V")) {
+            s = s.substring(1).trim();
+        }
+        if (s.isEmpty()) {
+            return "";
+        }
+        boolean hasDigit = false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= '0' && c <= '9') {
+                hasDigit = true;
+                continue;
+            }
+            if (c == '.' || c == '-' || c == '_' || c == '+'
+                    || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
+                continue;
+            }
+            return "";
+        }
+        return hasDigit ? s : "";
+    }
+
+    /** 清单里的版本号展示值：优先真实 versionName，其次 version，统一带 v 前缀 */
+    public static String displayVersion(StoreModel.AppEntry entry) {
+        if (entry == null) {
+            return "";
+        }
+        String v = cleanVersion(entry.versionName);
+        if (v.isEmpty()) {
+            v = cleanVersion(entry.version);
+        }
+        return v.isEmpty() ? "" : "v" + v;
+    }
 }

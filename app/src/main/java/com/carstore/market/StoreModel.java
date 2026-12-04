@@ -58,6 +58,8 @@ public class StoreModel {
         public String packageName = "";
         public String category = "all";
         public String version = "";
+        /** 安装包真实 versionName（完整版本号），列表与详情统一优先展示它 */
+        public String versionName = "";
         public long versionCode = 0L;
         /** 一句话简介 */
         public String summary = "";

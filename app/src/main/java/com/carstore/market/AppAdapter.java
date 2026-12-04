@@ -88,12 +88,12 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
     public void onBindViewHolder(@NonNull Holder h, int position) {
         StoreModel.AppEntry e = items.get(position);
         h.name.setText(e.name);
-        h.summary.setText(Utils.isEmpty(e.summary) ? (Utils.isEmpty(e.version) ? "官方渠道应用" : "版本 " + e.version)
+        // 列表与详情页共用同一套版本展示逻辑，避免两处显示不一致
+        String verText = VersionProbe.displayVersion(ctx, e);
+        h.summary.setText(Utils.isEmpty(e.summary)
+                ? (verText.isEmpty() ? "官方渠道应用" : "版本 " + verText)
                 : e.summary);
-        String sub = "";
-        if (!Utils.isEmpty(e.version)) {
-            sub = "v" + e.version;
-        }
+        String sub = verText;
         if (!Utils.isEmpty(e.size)) {
             sub = sub.isEmpty() ? e.size : sub + " · " + e.size;
         }
