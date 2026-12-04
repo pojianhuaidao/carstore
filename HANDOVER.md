@@ -19,3 +19,4 @@ AIGC:
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-04 11:30 | v1.4.2 | com.carstore.market | 1.4.2 / 7 | arm64-v8a | CarStore-v1.4.2-arm64-v8a.apk | 3.03 | e30c644e9c6ac1c9 | 0ef03ec |
 *（内容由AI生成，仅供参考）*
+| 2026-12-04 11:47 | v1.4.3 | com.carstore.market | 1.4.3 / 8 | arm64-v8a | CarStore-v1.4.3-arm64-v8a.apk | 3.03 | 96281104c2b4d813 | 9df5216 |
