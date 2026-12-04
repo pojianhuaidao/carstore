@@ -137,7 +137,7 @@ public final class LinkResolver {
 
     private static Result resolveHtml(StoreModel.AppEntry entry) throws Exception {
         String base = entry.resolveUrl.trim();
-        Page page = fetch(base);
+        Page page = fetch(base, entry.referer);
         if (page == null) {
             Log.w(TAG, "官方页面获取失败: " + base);
             return null;
@@ -159,7 +159,7 @@ public final class LinkResolver {
                 continue;
             }
             used++;
-            Page js = fetch(src);
+            Page js = fetch(src, entry.referer);
             if (js == null || Utils.isEmpty(js.body)) {
                 continue;
             }
@@ -241,7 +241,7 @@ public final class LinkResolver {
     // ---------------------------------------------------------------- json 模式
 
     private static Result resolveJson(StoreModel.AppEntry entry) throws Exception {
-        Page page = fetch(entry.resolveUrl.trim());
+        Page page = fetch(entry.resolveUrl.trim(), entry.referer);
         if (page == null || Utils.isEmpty(page.body)) {
             Log.w(TAG, "官方接口获取失败: " + entry.resolveUrl);
             return null;
@@ -454,6 +454,11 @@ public final class LinkResolver {
 
     /** GET 一个地址，自动处理 gzip、超时、UA、重定向、字符集；失败返回 null */
     private static Page fetch(String url) {
+        return fetch(url, null);
+    }
+
+    /** 带 Referer 的 GET：部分官方接口会校验来源页，缺失来源会直接 403 */
+    private static Page fetch(String url, String referer) {
         HttpURLConnection conn = null;
         InputStream is = null;
         try {
@@ -467,6 +472,17 @@ public final class LinkResolver {
             conn.setRequestProperty("Accept", "text/html,application/json,application/xhtml+xml,*/*");
             conn.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.6");
             conn.setRequestProperty("Accept-Encoding", "gzip");
+            String ref = referer == null ? "" : referer.trim();
+            if (Utils.isEmpty(ref)) {
+                try {
+                    URL u = new URL(url);
+                    ref = u.getProtocol() + "://" + u.getHost() + "/";
+                } catch (Exception ignored) {
+                }
+            }
+            if (!Utils.isEmpty(ref)) {
+                conn.setRequestProperty("Referer", ref);
+            }
             conn.connect();
 
             int code = conn.getResponseCode();

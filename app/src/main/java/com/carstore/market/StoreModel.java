@@ -90,6 +90,8 @@ public class StoreModel {
         public String resolvePath = "";
         /** json 模式下的版本号取值路径，如 data.version，可留空 */
         public String resolveVersionPath = "";
+        /** 解析时的来源页 Referer，部分官方接口校验来源，缺失会返回 403，可留空 */
+        public String referer = "";
 
         /** 是否配置了动态解析 */
         public boolean hasResolver() {

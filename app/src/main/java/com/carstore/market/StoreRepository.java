@@ -227,6 +227,7 @@ public class StoreRepository {
                 e.resolveRegex = o.optString("resolveRegex", "");
                 e.resolvePath = o.optString("resolvePath", "");
                 e.resolveVersionPath = o.optString("resolveVersionPath", "");
+                e.referer = o.optString("referer", "");
                 if (Utils.isEmpty(e.name)
                         || (Utils.isEmpty(e.url) && Utils.isEmpty(e.resolveUrl))) {
                     Log.w(TAG, "跳过缺少 name 或下载地址的条目: " + o);
