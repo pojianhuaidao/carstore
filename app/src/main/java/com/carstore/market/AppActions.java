@@ -108,7 +108,16 @@ public final class AppActions {
     private static void startWithUrl(Context context, DownloadCenter dc, StoreModel.AppEntry entry,
                                      String url, Callback cb) {
         if (Utils.isEmpty(url)) {
-            toast(context, cb, "没有可用的下载地址");
+            String page = !Utils.isEmpty(entry.homepage) ? entry.homepage : "";
+            if (!Utils.isEmpty(page)) {
+                toast(context, cb, "暂无直链，已打开官方页面");
+                try {
+                    ApkInstaller.openUrl(context, page);
+                } catch (Exception ignored) {
+                }
+            } else {
+                toast(context, cb, "没有可用的下载地址");
+            }
             return;
         }
         try {
