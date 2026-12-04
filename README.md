@@ -13,8 +13,7 @@ AIGC:
 
 # CarStore 车机应用商店
 
-自研框架的车机端应用商店，视觉参考了 `com.android.market`（Hopda Market）的左侧分类栏 + 右侧应用网格布局，
-代码、清单结构、下载与安装链路全部自行实现，不包含参考 APK 的任何校验/授权逻辑，也不含壁纸与官方主题板块。
+自研框架的车机端应用商店。
 
 - 包名：`com.carstore.market`
 - 版本：1.2.0（versionCode 3）
