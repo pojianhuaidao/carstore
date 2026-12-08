@@ -23,6 +23,8 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
     private StoreModel.AppEntry entry;
     private DownloadCenter downloadCenter;
     private InstalledApps installed;
+    /** 已经提示过失败原因的 downloadId，避免 800ms 轮询反复弹 Toast */
+    private long lastFailedShown = -1L;
 
     private ImageView ivIcon;
     private TextView tvLetter;
@@ -274,6 +276,14 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
         if (st != null && st[0] == DownloadCenter.STATE_FAILED) {
             btnAction.setEnabled(true);
             btnAction.setText("重新下载");
+            // 失败时把系统下载器给出的原因说清楚，避免只看到 0% 后跳到「重新下载」
+            if (id != lastFailedShown) {
+                lastFailedShown = id;
+                String why = downloadCenter.failureReason(id);
+                if (!Utils.isEmpty(why)) {
+                    Toast.makeText(this, "下载失败：" + why, Toast.LENGTH_LONG).show();
+                }
+            }
             return;
         }
 

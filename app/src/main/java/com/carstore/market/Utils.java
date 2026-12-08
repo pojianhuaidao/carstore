@@ -41,6 +41,18 @@ public final class Utils {
         if (s.isEmpty()) {
             return "";
         }
+        // GitHub tag 常带构建前缀（build-70-0.3.15、1.9.2-build44），抽出其中最后一段纯版本号
+        if (!s.matches("[0-9][0-9.]*")) {
+            java.util.regex.Matcher mat = java.util.regex.Pattern
+                    .compile("(\\d+(?:\\.\\d+){1,3})").matcher(s);
+            String last = null;
+            while (mat.find()) {
+                last = mat.group(1);
+            }
+            if (last != null) {
+                return last;
+            }
+        }
         boolean hasDigit = false;
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);

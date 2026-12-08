@@ -244,6 +244,48 @@ public class DownloadCenter {
         }
     }
 
+    /** 下载失败原因（中文短句），非失败态返回空串 */
+    public String failureReason(long id) {
+        if (id <= 0) {
+            return "";
+        }
+        Cursor c = null;
+        try {
+            c = dm.query(new DownloadManager.Query().setFilterById(id));
+            if (c == null || !c.moveToFirst()) {
+                return "";
+            }
+            int status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+            if (status != DownloadManager.STATUS_FAILED) {
+                return "";
+            }
+            int reason = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
+            switch (reason) {
+                case DownloadManager.ERROR_UNHANDLED_HTTP_CODE:
+                case DownloadManager.ERROR_HTTP_DATA_ERROR:
+                    return "服务器返回错误（多为安装包地址已失效，见官方 Release）";
+                case DownloadManager.ERROR_CANNOT_RESUME:
+                    return "断点续传失败";
+                case DownloadManager.ERROR_FILE_ERROR:
+                    return "写入本地文件失败";
+                case DownloadManager.ERROR_INSUFFICIENT_SPACE:
+                    return "存储空间不足";
+                case DownloadManager.ERROR_TOO_MANY_REDIRECTS:
+                    return "重定向次数过多";
+                case DownloadManager.ERROR_UNKNOWN:
+                    return "网络连接失败";
+                default:
+                    return "错误码 " + reason;
+            }
+        } catch (Exception e) {
+            return "";
+        } finally {
+            if (c != null) {
+                c.close();
+            }
+        }
+    }
+
     /** 下载完成的安装包文件 */
     public File apkFileOf(long id) {
         if (id <= 0) {
