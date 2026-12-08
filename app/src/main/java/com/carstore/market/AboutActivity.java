@@ -40,8 +40,8 @@ public class AboutActivity extends AppCompatActivity {
 
         btnBack.setOnClickListener(v -> finish());
 
-        tvVersion.setText("版本 " + UpdateChecker.versionName(this)
-                + "（" + UpdateChecker.versionCode(this) + "）");
+        tvVersion.setText("本机版本 " + UpdateChecker.versionName(this)
+                + "（" + UpdateChecker.versionCode(this) + "）\n" + githubLatestText());
         tvProject.setText(UpdateChecker.PROJECT_URL);
         tvProject.setOnClickListener(v ->
                 ApkInstaller.openUrl(this, UpdateChecker.PROJECT_URL));
@@ -66,8 +66,13 @@ public class AboutActivity extends AppCompatActivity {
                 return;
             }
             btnCheckUpdate.setEnabled(true);
+            tvVersion.setText("本机版本 " + UpdateChecker.versionName(this) + "（"
+                    + UpdateChecker.versionCode(this) + "）\n" + githubLatestText());
             if (!result.success) {
-                tvUpdateStatus.setText(result.message);
+                // 拉取失败时给出可点的兜底入口，避免只留一行失败原因
+                tvUpdateStatus.setText(result.message + "\n点此处用浏览器打开 Release 页");
+                tvUpdateStatus.setOnClickListener(v ->
+                        ApkInstaller.openUrl(this, UpdateChecker.RELEASES_URL));
                 return;
             }
             prefs.edit().putLong(UpdateChecker.KEY_LAST, System.currentTimeMillis()).apply();
@@ -82,8 +87,18 @@ public class AboutActivity extends AppCompatActivity {
                 Toast.makeText(this, "发现新版本 " + result.latestVersion, Toast.LENGTH_SHORT).show();
             } else {
                 tvUpdateStatus.setOnClickListener(null);
-                tvUpdateStatus.setText(result.message);
+                tvUpdateStatus.setText("GitHub 最新 v" + result.latestVersion + " · " + result.message);
             }
         });
+    }
+
+    /** GitHub 上的最新版本；网络不通时退回上次成功拉取的缓存 */
+    private String githubLatestText() {
+        String v = UpdateChecker.cachedLatestVersion(this);
+        if (Utils.isEmpty(v)) {
+            return "GitHub 最新：尚未获取，点「检查更新」拉取";
+        }
+        String t = UpdateChecker.cachedLatestTime(this);
+        return "GitHub 最新 v" + v + (Utils.isEmpty(t) ? "" : "（拉取于 " + t + "）");
     }
 }

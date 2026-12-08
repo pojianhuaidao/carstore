@@ -10,8 +10,8 @@ android {
         applicationId "com.carstore.market"
         minSdk 23
         targetSdk 34
-        versionCode 11
-        versionName "1.4.6"
+        versionCode 12
+        versionName "1.4.7"
         // 仅出 arm64-v8a
         ndk {
             abiFilters 'arm64-v8a'

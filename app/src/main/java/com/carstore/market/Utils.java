@@ -68,4 +68,23 @@ public final class Utils {
         }
         return v.isEmpty() ? "" : "v" + v;
     }
+
+    /** 字节数转可读体积，用于服务器未返回长度时展示下载进度 */
+    public static String fileSize(long bytes) {
+        if (bytes <= 0) {
+            return "0 KB";
+        }
+        if (bytes < 1024) {
+            return bytes + " B";
+        }
+        double kb = bytes / 1024.0;
+        if (kb < 1024) {
+            return String.format(java.util.Locale.CHINA, "%.0f KB", kb);
+        }
+        double mb = kb / 1024.0;
+        if (mb < 1024) {
+            return String.format(java.util.Locale.CHINA, "%.1f MB", mb);
+        }
+        return String.format(java.util.Locale.CHINA, "%.2f GB", mb / 1024.0);
+    }
 }

@@ -27,6 +27,18 @@ public final class UpdateChecker {
     public static final String PREFS = "carstore_settings";
     public static final String KEY_AUTO = "auto_check_update";
     public static final String KEY_LAST = "last_check_time";
+    /** 最近一次成功拉取到的最新版本缓存（离线时也能展示 GitHub 上的最新版本） */
+    public static final String KEY_LATEST_TAG = "latest_tag";
+    public static final String KEY_LATEST_VERSION = "latest_version";
+    public static final String KEY_LATEST_TIME = "latest_time";
+
+    private static final String API_LATEST =
+            "https://api.github.com/repos/" + REPO + "/releases/latest";
+    private static final String ATOM_URL =
+            "https://github.com/" + REPO + "/releases.atom";
+    /** 单次探测的超时收紧，避免直连不通时长时间无反馈 */
+    private static final int CONNECT_TIMEOUT = 6000;
+    private static final int READ_TIMEOUT = 9000;
 
     /** 自动检查的最小间隔，避免每次打开都请求网络 */
     private static final long AUTO_INTERVAL_MS = 12 * 60 * 60 * 1000L;
@@ -76,37 +88,26 @@ public final class UpdateChecker {
         }).start();
     }
 
-    /** 阻塞检查：依次尝试官方 API 与加速镜像 */
+    /** 阻塞检查：GitHub REST API（官方 + 加速镜像）优先，失败再用 release atom 兜底 */
     public static Result checkBlocking(Context ctx) {
         Result r = new Result();
         Exception last = null;
-        for (String api : GithubMirror.apiCandidates(
-                "https://api.github.com/repos/" + REPO + "/releases/latest")) {
+        for (String api : GithubMirror.apiCandidates(API_LATEST)) {
             try {
-                JSONObject o = new JSONObject(httpGet(api));
-                r.latestTag = o.optString("tag_name", "");
-                r.latestVersion = normalizeVersion(r.latestTag);
-                r.releasePage = o.optString("html_url", RELEASES_URL);
-                JSONArray assets = o.optJSONArray("assets");
-                if (assets != null) {
-                    for (int i = 0; i < assets.length(); i++) {
-                        JSONObject a = assets.optJSONObject(i);
-                        if (a == null) {
-                            continue;
-                        }
-                        String name = a.optString("name", "").toLowerCase();
-                        if (name.endsWith(".apk")) {
-                            r.downloadUrl = GithubMirror.accelerate(a.optString("browser_download_url", ""));
-                            break;
-                        }
-                    }
+                fillFromJson(r, new JSONObject(httpGet(api)));
+                return finish(r, ctx);
+            } catch (Exception e) {
+                last = e;
+            }
+        }
+        for (String feed : GithubMirror.atomCandidates(ATOM_URL)) {
+            try {
+                String tag = pickTagFromAtom(httpGet(feed));
+                if (!tag.isEmpty()) {
+                    fillFromTag(r, tag);
+                    return finish(r, ctx);
                 }
-                r.success = true;
-                r.hasUpdate = compareVersion(r.latestVersion, versionName(ctx)) > 0;
-                r.message = r.hasUpdate
-                        ? "发现新版本 " + r.latestVersion
-                        : "已是最新版本（" + versionName(ctx) + "）";
-                return r;
+                last = new IllegalStateException("release 源无有效版本号");
             } catch (Exception e) {
                 last = e;
             }
@@ -114,6 +115,96 @@ public final class UpdateChecker {
         r.success = false;
         r.message = "检查更新失败：" + (last == null ? "网络不可用" : last.getMessage());
         return r;
+    }
+
+    private static void fillFromJson(Result r, JSONObject o) {
+        r.latestTag = o.optString("tag_name", "");
+        r.latestVersion = normalizeVersion(r.latestTag);
+        r.releasePage = o.optString("html_url", RELEASES_URL);
+        JSONArray assets = o.optJSONArray("assets");
+        String apkName = "";
+        if (assets != null) {
+            for (int i = 0; i < assets.length(); i++) {
+                JSONObject a = assets.optJSONObject(i);
+                if (a == null) {
+                    continue;
+                }
+                String name = a.optString("name", "");
+                if (name.toLowerCase().endsWith(".apk")) {
+                    apkName = name;
+                    r.downloadUrl = GithubMirror.accelerate(a.optString("browser_download_url", ""));
+                    break;
+                }
+            }
+        }
+        if (r.downloadUrl.isEmpty() && !r.latestTag.isEmpty() && !apkName.isEmpty()) {
+            r.downloadUrl = GithubMirror.accelerate(assetUrl(r.latestTag, apkName));
+        }
+    }
+
+    /** atom 源没有资产列表，按 CI 固定命名规则拼出安装包地址 */
+    private static void fillFromTag(Result r, String tag) {
+        r.latestTag = tag;
+        r.latestVersion = normalizeVersion(tag);
+        r.releasePage = PROJECT_URL + "/releases/tag/" + tag;
+        r.downloadUrl = GithubMirror.accelerate(
+                assetUrl(tag, "CarStore-" + normalizeVersion(tag) + "-arm64-v8a.apk"));
+    }
+
+    private static String assetUrl(String tag, String assetName) {
+        return PROJECT_URL + "/releases/download/" + tag + "/" + assetName;
+    }
+
+    /** 收口：比较版本、生成提示、写入最新版本缓存 */
+    private static Result finish(Result r, Context ctx) {
+        r.success = !r.latestVersion.isEmpty();
+        r.hasUpdate = compareVersion(r.latestVersion, versionName(ctx)) > 0;
+        r.message = !r.success ? "检查更新失败：release 信息为空"
+                : (r.hasUpdate ? "发现新版本 " + r.latestVersion
+                : "已是最新版本（" + versionName(ctx) + "）");
+        if (r.success) {
+            ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_LATEST_TAG, r.latestTag)
+                    .putString(KEY_LATEST_VERSION, r.latestVersion)
+                    .putLong(KEY_LATEST_TIME, System.currentTimeMillis())
+                    .apply();
+        }
+        return r;
+    }
+
+    /** 从 releases.atom 中取最新一条的 tag */
+    private static String pickTagFromAtom(String xml) {
+        if (xml == null || xml.isEmpty()) {
+            return "";
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("releases/tag/([^\"<\\s]+)").matcher(xml);
+        if (m.find()) {
+            return m.group(1).trim();
+        }
+        m = java.util.regex.Pattern.compile("CarStore\\s+(v?[0-9][0-9.]*)").matcher(xml);
+        if (m.find()) {
+            return m.group(1).trim();
+        }
+        return "";
+    }
+
+    /** 缓存中的 GitHub 最新版本，从未成功拉取过返回空串 */
+    public static String cachedLatestVersion(Context ctx) {
+        return ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_LATEST_VERSION, "");
+    }
+
+    /** 缓存拉取时间的可读文本，无缓存返回空串 */
+    public static String cachedLatestTime(Context ctx) {
+        long t = ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getLong(KEY_LATEST_TIME, 0L);
+        if (t <= 0) {
+            return "";
+        }
+        return new java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA)
+                .format(new java.util.Date(t));
     }
 
     /** 启动时静默检查，受「自动检查更新」开关控制 */
@@ -128,8 +219,12 @@ public final class UpdateChecker {
             return;
         }
         checkAsync(app, r -> {
+            // 失败不记时间，避免一次网络抖动把下次自动检查推到 12 小时之后
+            if (!r.success) {
+                return;
+            }
             sp.edit().putLong(KEY_LAST, System.currentTimeMillis()).apply();
-            if (r.success && r.hasUpdate) {
+            if (r.hasUpdate) {
                 Toast.makeText(app, "发现新版本 " + r.latestVersion + "，可到「关于」里更新",
                         Toast.LENGTH_LONG).show();
             }
@@ -138,8 +233,8 @@ public final class UpdateChecker {
 
     private static String httpGet(String url) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
-        conn.setConnectTimeout(10000);
-        conn.setReadTimeout(15000);
+        conn.setConnectTimeout(CONNECT_TIMEOUT);
+        conn.setReadTimeout(READ_TIMEOUT);
         conn.setRequestMethod("GET");
         conn.setInstanceFollowRedirects(true);
         conn.setRequestProperty("User-Agent", "CarStore-Android");

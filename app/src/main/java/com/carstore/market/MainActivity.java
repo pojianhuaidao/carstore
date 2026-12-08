@@ -410,7 +410,8 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
             return;
         }
         try {
-            downloadCenter.start(entry, url);
+            long dlId = downloadCenter.start(entry, url);
+            probeTotalAsync(dlId, url);
             Toast.makeText(this, "开始下载 " + entry.name, Toast.LENGTH_SHORT).show();
             appAdapter.notifyDataSetChanged();
             handler.removeCallbacks(progressTick);
@@ -418,6 +419,24 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
         } catch (Exception e) {
             Toast.makeText(this, "下载发起失败：" + e.getMessage(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    /** 后台 HEAD 探测安装包长度，补上 DownloadManager 拿不到的进度分母 */
+    private void probeTotalAsync(final long downloadId, final String url) {
+        if (downloadId <= 0 || Utils.isEmpty(url)) {
+            return;
+        }
+        new Thread(() -> {
+            long len = DownloadCenter.probeLength(url);
+            if (len > 0) {
+                downloadCenter.setProbedTotal(downloadId, len);
+                handler.post(() -> {
+                    if (appAdapter != null) {
+                        appAdapter.notifyDataSetChanged();
+                    }
+                });
+            }
+        }).start();
     }
 
     private void installApk(StoreModel.AppEntry entry) {

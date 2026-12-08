@@ -261,7 +261,9 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
 
         if (st != null && st[0] == DownloadCenter.STATE_RUNNING) {
             btnAction.setEnabled(true);
-            btnAction.setText("下载中 " + st[1] + "%");
+            // 服务器不给 Content-Length 时算不出百分比，改成展示已下载体积，避免出现 -1%
+            btnAction.setText(st[1] >= 0 ? ("下载中 " + st[1] + "%")
+                    : ("下载中 " + Utils.fileSize(st[2])));
             return;
         }
         if (st != null && st[0] == DownloadCenter.STATE_DONE) {

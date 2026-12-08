@@ -137,7 +137,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
             case S_PROGRESS: {
                 long id = downloadCenter.downloadIdOf(e.key());
                 int[] st = downloadCenter.statusOf(id);
-                text = st[1] >= 0 ? st[1] + "%" : "下载中";
+                text = st[1] >= 0 ? st[1] + "%" : Utils.fileSize(st[2]);
                 bgRes = R.drawable.bg_btn_ghost;
                 break;
             }

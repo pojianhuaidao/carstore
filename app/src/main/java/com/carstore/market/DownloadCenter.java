@@ -22,6 +22,8 @@ public class DownloadCenter {
 
     private static final String SUFFIX_MIRRORS = "#mirrors";
     private static final String SUFFIX_INDEX = "#mirrorIndex";
+    /** 预探测的文件长度按 downloadId 存在偏好里，键前缀如下 */
+    private static final String PROBED_TOTAL_PREFIX = "dl_total_";
 
     private final Context app;
     private final DownloadManager dm;
@@ -75,6 +77,54 @@ public class DownloadCenter {
         long id = dm.enqueue(req);
         prefs.edit().putLong(entry.key(), id).apply();
         return id;
+    }
+
+    /** 记录发起下载前 HEAD 探测到的文件总长度，供进度分母兜底 */
+    public void setProbedTotal(long id, long total) {
+        if (id <= 0 || total <= 0) {
+            return;
+        }
+        prefs.edit().putLong(PROBED_TOTAL_PREFIX + id, total).apply();
+    }
+
+    /** HEAD 探测到的文件长度，没有记录返回 0 */
+    public long probedTotal(long id) {
+        return id <= 0 ? 0L : prefs.getLong(PROBED_TOTAL_PREFIX + id, 0L);
+    }
+
+    /** HEAD 探测远端文件长度，拿不到返回 -1 */
+    public static long probeLength(String url) {
+        if (url == null || url.trim().isEmpty()) {
+            return -1L;
+        }
+        java.net.HttpURLConnection conn = null;
+        try {
+            conn = (java.net.HttpURLConnection) new java.net.URL(url.trim()).openConnection();
+            conn.setRequestMethod("HEAD");
+            conn.setConnectTimeout(6000);
+            conn.setReadTimeout(6000);
+            conn.setInstanceFollowRedirects(true);
+            conn.setRequestProperty("User-Agent",
+                    "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36");
+            conn.connect();
+            long len = conn.getContentLengthLong();
+            if (len <= 0) {
+                String range = conn.getHeaderField("Content-Range");
+                if (range != null && range.contains("/")) {
+                    try {
+                        len = Long.parseLong(range.substring(range.indexOf('/') + 1).trim());
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+            return len;
+        } catch (Exception e) {
+            return -1L;
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
     }
 
     /** 当前使用的是第几条候选通道（用于界面提示） */
@@ -165,6 +215,10 @@ public class DownloadCenter {
             int status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
             long total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
             long done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+            if (total <= 0) {
+                // 分块传输（chunked）时系统拿不到总长度，用 HEAD 预探测值兜底
+                total = probedTotal(id);
+            }
             int percent = -1;
             if (total > 0) {
                 percent = (int) (done * 100 / total);
