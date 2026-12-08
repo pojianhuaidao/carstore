@@ -238,6 +238,36 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
         navAdapter.submit(model);
         navAdapter.setSelected(currentCategory);
         renderCategory();
+        prefetchVersions();
+    }
+
+    /**
+     * 清单里的版本号只做兜底：加载完成后逐条向官方渠道探测最新版本，
+     * 探测结果进 VersionProbe 缓存，列表与详情页统一显示实时版本。
+     */
+    private void prefetchVersions() {
+        if (model == null || model.apps.isEmpty()) {
+            return;
+        }
+        final java.util.List<StoreModel.AppEntry> snapshot = new java.util.ArrayList<>(model.apps);
+        new Thread(() -> {
+            for (StoreModel.AppEntry e : snapshot) {
+                if (e == null || !Utils.isEmpty(e.action)) {
+                    continue;
+                }
+                try {
+                    VersionProbe.Result r = VersionProbe.probe(e);
+                    if (r != null && r.isOk()) {
+                        handler.post(() -> {
+                            if (appAdapter != null) {
+                                appAdapter.refreshVisible(rvApps);
+                            }
+                        });
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }).start();
     }
 
     /** 下载完成的安装包就地解出软件自带图标，卡片不再退化成首字母块 */
@@ -322,14 +352,62 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
 
     @Override
     public void onOpenDetail(StoreModel.AppEntry entry) {
+        if (entry != null && !Utils.isEmpty(entry.action)) {
+            openBuiltin(entry);
+            return;
+        }
         // 点条目本体：进软件简介页，页内可看实时版本并直接下载
         AppDetailActivity.open(this, entry);
+    }
+
+    /** 内置功能入口：文件互传等不下载的应用 */
+    private void openBuiltin(StoreModel.AppEntry entry) {
+        String act = entry.action == null ? "" : entry.action.trim();
+        if ("file_share".equals(act)) {
+            startActivity(new Intent(this, FileShareActivity.class));
+            return;
+        }
+        if ("tools".equals(act) || "clean_cache".equals(act)) {
+            startActivity(new Intent(this, ToolsActivity.class));
+            return;
+        }
+        if ("app_manager".equals(act)) {
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS));
+            } catch (Exception e) {
+                Toast.makeText(this, "无法打开应用管理", Toast.LENGTH_SHORT).show();
+            }
+            return;
+        }
+        Toast.makeText(this, "该功能暂未开放", Toast.LENGTH_SHORT).show();
+    }
+
+    /** 长按下载按钮确认取消 */
+    @Override
+    public void onCancelConfirm(final StoreModel.AppEntry entry) {
+        if (entry == null) {
+            return;
+        }
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("取消下载")
+                .setMessage("确定取消《" + entry.name + "》的下载？已下载的分块会被丢弃。")
+                .setNegativeButton("继续下载", null)
+                .setPositiveButton("取消下载", (d, w) -> {
+                    downloadCenter.cancel(entry.key());
+                    Toast.makeText(this, "已取消下载", Toast.LENGTH_SHORT).show();
+                    appAdapter.notifyDataSetChanged();
+                })
+                .show();
     }
 
     @Override
     public void onAction(StoreModel.AppEntry entry, int state) {
         switch (state) {
             case AppAdapter.S_OPEN:
+                if (!Utils.isEmpty(entry.action)) {
+                    openBuiltin(entry);
+                    break;
+                }
                 InstalledApps.Info info = installed.query(entry.packageName);
                 if (info.installed) {
                     ApkInstaller.openApp(this, entry.packageName);
@@ -340,8 +418,20 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
                 }
                 break;
             case AppAdapter.S_PROGRESS:
-                downloadCenter.cancel(entry.key());
-                Toast.makeText(this, "已取消下载", Toast.LENGTH_SHORT).show();
+                // 下载中再点一次是暂停，取消下载走长按
+                if (downloadCenter.pause(entry.key())) {
+                    Toast.makeText(this, "已暂停 " + entry.name + "，点击可继续", Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(this, "暂停失败，请长按取消后重试", Toast.LENGTH_SHORT).show();
+                }
+                appAdapter.notifyDataSetChanged();
+                break;
+            case AppAdapter.S_PAUSED:
+                if (downloadCenter.resume(entry.key())) {
+                    Toast.makeText(this, "继续下载 " + entry.name, Toast.LENGTH_SHORT).show();
+                    handler.removeCallbacks(progressTick);
+                    handler.postDelayed(progressTick, 500);
+                }
                 appAdapter.notifyDataSetChanged();
                 break;
             case AppAdapter.S_INSTALL:
@@ -354,8 +444,12 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
             case AppAdapter.S_PAGE:
                 if (entry.hasResolver()) {
                     startDownload(entry);
-                } else {
+                } else if (!Utils.isEmpty(entry.url)) {
                     ApkInstaller.openUrl(this, entry.url);
+                } else if (!Utils.isEmpty(entry.homepage)) {
+                    ApkInstaller.openUrl(this, entry.homepage);
+                } else {
+                    Toast.makeText(this, "该应用暂未配置可用地址", Toast.LENGTH_SHORT).show();
                 }
                 break;
             case AppAdapter.S_UPDATE:

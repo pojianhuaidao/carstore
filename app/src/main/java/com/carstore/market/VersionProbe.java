@@ -312,7 +312,7 @@ public final class VersionProbe {
         return null;
     }
 
-    private static String versionFromUrl(String url) {
+    static String versionFromUrl(String url) {
         if (Utils.isEmpty(url)) {
             return null;
         }

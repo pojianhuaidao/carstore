@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1620">
+<title>车机下载目录</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 0 0 28px; background: #0f1620; color: #e6edf5;
+    font: 15px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", "HarmonyOS Sans SC", sans-serif;
+  }
+  header { padding: 16px 16px 10px; background: linear-gradient(135deg,#16233a,#0f1620); }
+  header .t { font-size: 17px; font-weight: 600; letter-spacing: .5px; }
+  header .p { margin-top: 4px; font-size: 12px; color: #7f93ab; word-break: break-all; }
+  .ops { display: flex; gap: 8px; padding: 12px 16px 4px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 9px 14px; border-radius: 10px; border: 1px solid #26364d;
+    background: #182437; color: #cfe0f3; font-size: 14px; cursor: pointer;
+  }
+  .btn:active { background: #22334b; }
+  .btn.primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  .crumb { padding: 6px 16px 2px; font-size: 12px; color: #7f93ab; word-break: break-all; }
+  .crumb a { color: #6aa9ff; text-decoration: none; }
+  ul.list { list-style: none; margin: 8px 12px 0; padding: 0; }
+  ul.list li {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 12px; border-radius: 12px; background: #16202f; margin-bottom: 8px;
+  }
+  .ic { width: 34px; height: 34px; border-radius: 9px; background: #1d2b3f; display: flex;
+        align-items: center; justify-content: center; font-size: 16px; flex: 0 0 auto; }
+  .meta { min-width: 0; flex: 1; }
+  .nm { font-size: 14px; color: #dce8f6; word-break: break-all; }
+  .sub { font-size: 11px; color: #6f849c; margin-top: 2px; }
+  .acts { display: flex; gap: 6px; flex: 0 0 auto; }
+  .act { padding: 7px 10px; border-radius: 8px; border: 1px solid #26364d; background: transparent;
+         color: #9db6d4; font-size: 12px; cursor: pointer; }
+  .act.danger { color: #ff8a8a; border-color: #4a2733; }
+  .empty { padding: 40px 16px; text-align: center; color: #5f7288; font-size: 13px; }
+  .toast {
+    position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(20px);
+    background: #22334b; color: #e6edf5; padding: 10px 16px; border-radius: 10px;
+    font-size: 13px; opacity: 0; pointer-events: none; transition: .22s; max-width: 86vw;
+  }
+  .toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<header>
+  <div class="t">车机下载目录</div>
+  <div class="p" id="path">/</div>
+</header>
+
+<div class="ops">
+  <label class="btn primary">上传文件
+    <input id="file" type="file" multiple hidden>
+  </label>
+  <button class="btn" onclick="doMkdir()">新建文件夹</button>
+  <button class="btn" onclick="load()">刷新</button>
+</div>
+
+<div class="crumb" id="crumb"></div>
+<ul class="list" id="list"></ul>
+<div class="empty" id="empty" style="display:none">这个文件夹是空的</div>
+<div class="toast" id="toast"></div>
+
+<script>
+var cur = '';
+
+function $(id) { return document.getElementById(id); }
+function q(s) { return encodeURIComponent(s == null ? '' : s); }
+function join(dir, name) { return dir ? (dir + '/' + name) : name; }
+
+function toast(msg) {
+  var t = $('toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(function () { t.classList.remove('on'); }, 2200);
+}
+
+function size(n) {
+  if (!n) return '0 B';
+  var u = ['B', 'KB', 'MB', 'GB', 'TB'], i = 0, v = n;
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  return (i === 0 ? v : v.toFixed(1)) + ' ' + u[i];
+}
+
+function api(url, opt) {
+  return fetch(url, opt).then(function (r) {
+    return r.text().then(function (txt) {
+      var j = null;
+      try { j = JSON.parse(txt); } catch (e) {}
+      if (!r.ok) throw new Error((j && j.error) || ('HTTP ' + r.status));
+      if (j && j.error) throw new Error(j.error);
+      return j;
+    });
+  });
+}
+
+function load() {
+  api('/api/list?p=' + q(cur)).then(function (d) {
+    cur = d.path || '';
+    $('path').textContent = '/' + cur;
+    renderCrumb();
+    var ul = $('list');
+    ul.innerHTML = '';
+    if (cur) {
+      ul.appendChild(row('⬆️', '上级目录', '', function () {
+        var i = cur.lastIndexOf('/');
+        cur = i < 0 ? '' : cur.substring(0, i);
+        load();
+      }, null));
+    }
+    (d.items || []).forEach(function (it) {
+      var full = join(cur, it.name);
+      ul.appendChild(row(it.dir ? '📁' : '📄', it.name, it.time + ' · ' + (it.dir ? '文件夹' : size(it.size)),
+        it.dir ? function () { cur = full; load(); } : function () { download(full); },
+        it));
+    });
+    $('empty').style.display = (d.items && d.items.length) || cur ? 'none' : 'block';
+  }).catch(function (e) {
+    toast('读取失败：' + e.message);
+  });
+}
+
+function renderCrumb() {
+  var c = $('crumb');
+  c.innerHTML = '';
+  var home = document.createElement('a');
+  home.textContent = '根目录';
+  home.href = '#';
+  home.onclick = function (e) { e.preventDefault(); cur = ''; load(); };
+  c.appendChild(home);
+  if (!cur) return;
+  var segs = cur.split('/'), acc = [];
+  segs.forEach(function (seg) {
+    acc.push(seg);
+    var p = acc.join('/');
+    c.appendChild(document.createTextNode(' / '));
+    var a = document.createElement('a');
+    a.textContent = seg;
+    a.href = '#';
+    a.onclick = function (e) { e.preventDefault(); cur = p; load(); };
+    c.appendChild(a);
+  });
+}
+
+function row(icon, name, sub, onOpen, item) {
+  var li = document.createElement('li');
+  var ic = document.createElement('div');
+  ic.className = 'ic';
+  ic.textContent = icon;
+  var meta = document.createElement('div');
+  meta.className = 'meta';
+  var nm = document.createElement('div');
+  nm.className = 'nm';
+  nm.textContent = name;
+  var sb = document.createElement('div');
+  sb.className = 'sub';
+  sb.textContent = sub;
+  meta.appendChild(nm);
+  if (sub) meta.appendChild(sb);
+  meta.onclick = onOpen;
+  nm.onclick = onOpen;
+
+  var acts = document.createElement('div');
+  acts.className = 'acts';
+  if (item) {
+    if (!item.dir) {
+      var d = document.createElement('button');
+      d.className = 'act';
+      d.textContent = '下载';
+      d.onclick = function () { download(join(cur, item.name)); };
+      acts.appendChild(d);
+    }
+    var r = document.createElement('button');
+    r.className = 'act';
+    r.textContent = '重命名';
+    r.onclick = function () { doRename(item); };
+    acts.appendChild(r);
+    var x = document.createElement('button');
+    x.className = 'act danger';
+    x.textContent = '删除';
+    x.onclick = function () { doDelete(item); };
+    acts.appendChild(x);
+  }
+
+  li.appendChild(ic);
+  li.appendChild(meta);
+  li.appendChild(acts);
+  return li;
+}
+
+function download(rel) {
+  toast('开始下载，请稍候');
+  window.location.href = '/api/download?p=' + q(rel);
+}
+
+function doMkdir() {
+  var name = prompt('新文件夹名称');
+  if (!name) return;
+  api('/api/mkdir?p=' + q(cur) + '&name=' + q(name), { method: 'POST' })
+    .then(function () { toast('已新建'); load(); })
+    .catch(function (e) { toast('新建失败：' + e.message); });
+}
+
+function doRename(item) {
+  var name = prompt('新的名称', item.name);
+  if (!name || name === item.name) return;
+  api('/api/rename?p=' + q(join(cur, item.name)) + '&name=' + q(name), { method: 'POST' })
+    .then(function () { toast('已重命名'); load(); })
+    .catch(function (e) { toast('重命名失败：' + e.message); });
+}
+
+function doDelete(item) {
+  if (!confirm('确定删除「' + item.name + '」？' + (item.dir ? '文件夹内所有内容都会删除，' : '') + '此操作不可撤销。')) return;
+  api('/api/delete?p=' + q(join(cur, item.name)), { method: 'POST' })
+    .then(function () { toast('已删除'); load(); })
+    .catch(function (e) { toast('删除失败：' + e.message); });
+}
+
+$('file').addEventListener('change', function (e) {
+  var files = Array.prototype.slice.call(e.target.files || []);
+  if (!files.length) return;
+  var i = 0;
+  function next() {
+    if (i >= files.length) { e.target.value = ''; toast('上传完成'); load(); return; }
+    var f = files[i++];
+    toast('上传中 ' + i + '/' + files.length + '：' + f.name);
+    fetch('/api/upload?p=' + q(cur) + '&name=' + q(f.name), { method: 'PUT', body: f })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j && j.error) throw new Error(j.error);
+        next();
+      })
+      .catch(function (err) { toast('上传失败：' + err.message); e.target.value = ''; load(); });
+  }
+  next();
+});
+
+load();
+</script>
+</body>
+</html>

@@ -228,8 +228,13 @@ public class StoreRepository {
                 e.resolvePath = o.optString("resolvePath", "");
                 e.resolveVersionPath = o.optString("resolveVersionPath", "");
                 e.referer = o.optString("referer", "");
+                // 内置入口/外链入口标记：非空时该条目不是可下载安装包，由本地页面承载
+                e.action = o.optString("action", "");
                 if (Utils.isEmpty(e.name)
-                        || (Utils.isEmpty(e.url) && Utils.isEmpty(e.resolveUrl))) {
+                        || (Utils.isEmpty(e.action)
+                        && Utils.isEmpty(e.homepage)
+                        && Utils.isEmpty(e.url)
+                        && Utils.isEmpty(e.resolveUrl))) {
                     Log.w(TAG, "跳过缺少 name 或下载地址的条目: " + o);
                     continue;
                 }

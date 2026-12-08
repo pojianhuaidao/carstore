@@ -93,6 +93,16 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
         bindInfo();
 
         btnAction.setOnClickListener(v -> onActionClick());
+        btnAction.setOnLongClickListener(v -> {
+            long id = entry == null ? -1L : downloadCenter.downloadIdOf(entry.key());
+            int[] st = id > 0 ? downloadCenter.statusOf(id) : null;
+            if (st != null && (st[0] == DownloadCenter.STATE_RUNNING
+                    || st[0] == DownloadCenter.STATE_PAUSED)) {
+                confirmCancel();
+                return true;
+            }
+            return false;
+        });
         btnPage.setOnClickListener(v -> {
             String page = !Utils.isEmpty(entry.homepage) ? entry.homepage : entry.url;
             if (Utils.isEmpty(page)) {
@@ -206,10 +216,24 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
             applyVersion(cached);
             return;
         }
-        // 纯静态直链且清单已写版本，就不必每次都去探测
-        if (!entry.hasResolver() && !Utils.displayVersion(entry).isEmpty()) {
-            tvVersionState.setText("清单标注");
-            return;
+        // 静态直链：版本号直接从当前下载地址里解析，链接一更新版本立刻跟着变
+        if (!entry.hasResolver()) {
+            String fromUrl = Utils.cleanVersion(VersionProbe.versionFromUrl(entry.url));
+            String listed = Utils.displayVersion(entry);
+            if (!fromUrl.isEmpty()) {
+                tvVersion.setText("v" + fromUrl);
+                String listedClean = Utils.cleanVersion(listed);
+                if (!listedClean.isEmpty() && !listedClean.equals(fromUrl)) {
+                    tvVersionState.setText("官方直链 · 清单 " + listed);
+                } else {
+                    tvVersionState.setText("官方直链");
+                }
+                return;
+            }
+            if (!listed.isEmpty()) {
+                tvVersionState.setText("清单标注");
+                return;
+            }
         }
         probing = true;
         tvVersionState.setText("检测中…");
@@ -264,8 +288,15 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
         if (st != null && st[0] == DownloadCenter.STATE_RUNNING) {
             btnAction.setEnabled(true);
             // 服务器不给 Content-Length 时算不出百分比，改成展示已下载体积，避免出现 -1%
-            btnAction.setText(st[1] >= 0 ? ("下载中 " + st[1] + "%")
-                    : ("下载中 " + Utils.fileSize(st[2])));
+            int ch = downloadCenter.idmChannels(id);
+            String suffix = ch > 1 ? ("（" + ch + " 通道并行）") : "";
+            btnAction.setText(st[1] >= 0 ? ("下载中 " + st[1] + "%" + suffix)
+                    : ("下载中 " + Utils.fileSize(st[2]) + suffix));
+            return;
+        }
+        if (st != null && st[0] == DownloadCenter.STATE_PAUSED) {
+            btnAction.setEnabled(true);
+            btnAction.setText(st[1] >= 0 ? ("已暂停 " + st[1] + "%，点击继续") : "已暂停，点击继续");
             return;
         }
         if (st != null && st[0] == DownloadCenter.STATE_DONE) {
@@ -290,9 +321,13 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
         InstalledApps.Info info = installed.query(entry.packageName);
         if (info != null && info.installed) {
             String local = info.versionName == null ? "" : info.versionName;
-            String listed = Utils.displayVersion(entry);
-            listed = Utils.cleanVersion(listed);
-            if (!listed.isEmpty() && !Utils.isEmpty(local) && !local.equals(listed)) {
+            // 以实时探测到的最新版本为准，取不到才退回清单版本
+            String latest = Utils.cleanVersion(VersionProbe.displayVersion(this, entry));
+            if (latest.isEmpty()) {
+                latest = Utils.cleanVersion(Utils.displayVersion(entry));
+            }
+            if (!latest.isEmpty() && !Utils.isEmpty(local)
+                    && Utils.compareVersion(latest, local) > 0) {
                 btnAction.setText("更新");
             } else {
                 btnAction.setText("打开");
@@ -305,6 +340,22 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
         btnAction.setText(entry.canDownload() ? "下载" : "前往官网");
     }
 
+    /** 长按下载按钮确认取消下载 */
+    private void confirmCancel() {
+        if (entry == null) {
+            return;
+        }
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("取消下载")
+                .setMessage("确定取消《" + entry.name + "》的下载？已下载的分块会被丢弃。")
+                .setNegativeButton("继续下载", null)
+                .setPositiveButton("取消下载", (d, w) -> {
+                    AppActions.cancel(this, downloadCenter, entry, this);
+                    refreshAction();
+                })
+                .show();
+    }
+
     private void onActionClick() {
         if (entry == null) {
             return;
@@ -313,7 +364,23 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
         int[] st = id > 0 ? downloadCenter.statusOf(id) : null;
 
         if (st != null && st[0] == DownloadCenter.STATE_RUNNING) {
-            AppActions.cancel(this, downloadCenter, entry, this);
+            if (downloadCenter.pause(entry.key())) {
+                Toast.makeText(this, "已暂停，点击可继续", Toast.LENGTH_SHORT).show();
+            } else {
+                Toast.makeText(this, "暂停失败，请长按取消后重试", Toast.LENGTH_SHORT).show();
+            }
+            refreshAction();
+            return;
+        }
+        if (st != null && st[0] == DownloadCenter.STATE_PAUSED) {
+            if (downloadCenter.resume(entry.key())) {
+                Toast.makeText(this, "继续下载", Toast.LENGTH_SHORT).show();
+                handler.removeCallbacks(tick);
+                handler.postDelayed(tick, 300);
+            } else {
+                Toast.makeText(this, "继续失败，请重新下载", Toast.LENGTH_SHORT).show();
+            }
+            refreshAction();
             return;
         }
         if (st != null && st[0] == DownloadCenter.STATE_DONE) {

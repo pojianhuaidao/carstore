@@ -1,6 +1,6 @@
 {
   "title": "车机应用商店",
-  "manifestVersion": "1.4.8",
+  "manifestVersion": "1.5.0",
   "manifestUrl": "",
   "categories": [
     {
@@ -24,6 +24,11 @@
       "icon": "carlink"
     },
     {
+      "id": "other",
+      "name": "其他应用",
+      "icon": "other"
+    },
+    {
       "id": "tool",
       "name": "实用工具",
       "icon": "tool"
@@ -32,11 +37,6 @@
       "id": "life",
       "name": "生活服务",
       "icon": "life"
-    },
-    {
-      "id": "other",
-      "name": "其他",
-      "icon": "other"
     }
   ],
   "apps": [
@@ -44,7 +44,7 @@
       "name": "高德地图车机版",
       "packageName": "com.autonavi.amapauto",
       "category": "navi",
-      "version": "9.5.0",
+      "version": "9.5.0.600013",
       "versionCode": 26000001,
       "summary": "官方车机导航，实景路口大图与红绿灯读秒",
       "size": "148 MB",
@@ -65,7 +65,7 @@
       "name": "高德地图车机版 V9.1（32位兼容）",
       "packageName": "com.autonavi.amapauto",
       "category": "navi",
-      "version": "9.1.0",
+      "version": "9.1.0.600087",
       "versionCode": 25000001,
       "summary": "老车机/32位系统安装失败时选这个版本",
       "size": "128 MB",
@@ -245,7 +245,7 @@
       "name": "QQ音乐车载版",
       "packageName": "com.tencent.qqmusiccar",
       "category": "media",
-      "version": "3.16.0.2",
+      "version": "3.17.0.5",
       "versionCode": 3170005,
       "summary": "官方车载版，横屏适配，支持数字专辑专区",
       "size": "79 MB",
@@ -330,7 +330,8 @@
       "summary": "酷狗官方车机版，支持语音点歌与本地音乐",
       "size": "136 MB",
       "iconUrl": "",
-      "url": "https://packagebssdlbigretryapk.cosama.cn/202612031542/3b3df0f33d61b41421e8337cb3b1ad6f/upload/version_update/KugouAuto_v6.1.4_8069_50ce6df4.apk",
+      "url": "https://download.kugou.com/dl/kugou_auto",
+      "referer": "https://download.kugou.com/",
       "homepage": "https://www.kugou.com/",
       "resolveUrl": "",
       "resolveType": "",
@@ -461,12 +462,12 @@
       "name": "HyperCar 车机互联",
       "packageName": "io.github.hypercar",
       "category": "carlink",
-      "version": "0.1.0.659",
+      "version": "0.1.0.674",
       "versionCode": 10755,
       "summary": "开源多协议车机互联，车机端接收 CarPlay / 车联画面",
-      "size": "10.2 MB",
+      "size": "11.3 MB",
       "iconUrl": "",
-      "url": "https://github.com/fw867/hypercar/releases/download/v0.1.0.659/HyperCar-0.1.0.659-release.apk",
+      "url": "https://github.com/fw867/hypercar/releases/download/v0.1.0.674/HyperCar-0.1.0.674-release.apk",
       "homepage": "https://github.com/fw867/hypercar",
       "resolveUrl": "https://api.github.com/repos/fw867/hypercar/releases/latest",
       "resolveType": "json",
@@ -477,7 +478,7 @@
       "developer": "fw867（GitHub 开源）",
       "tag": "开源",
       "iconAsset": "io.github.hypercar.png",
-      "versionName": "0.1.0.659"
+      "versionName": "0.1.0.674"
     },
     {
       "name": "洛雪音乐（自建）",
@@ -504,7 +505,7 @@
     {
       "name": "迅雷 TV 版",
       "packageName": "com.xunlei.downloadprovider.hd",
-      "category": "tool",
+      "category": "other",
       "version": "2.4.1.2150",
       "versionCode": 15150,
       "summary": "大屏版下载工具，支持磁力/离线缓存与云盘取回",
@@ -548,7 +549,7 @@
     {
       "name": "乐播投屏",
       "packageName": "com.hpplay.happyplay.aw",
-      "category": "tool",
+      "category": "other",
       "version": "8.18.28",
       "versionCode": 808081828,
       "summary": "手机投屏到车机大屏，镜像同屏与本地媒体投放",
@@ -588,6 +589,99 @@
       "tag": "热门",
       "iconAsset": "com.ss.android.ugc.aweme.mobile.png",
       "versionName": "32.2.6"
+    },
+    {
+      "name": "百度网盘",
+      "packageName": "com.baidu.netdisk",
+      "category": "other",
+      "version": "",
+      "versionCode": 0,
+      "summary": "官方入口，网盘资源在车机侧浏览与下载",
+      "desc": "百度网盘车机 / 手机客户端官方入口。点击“前往”打开官网获取官方安装包，安装后可在车机浏览、下载网盘文件；配合“文件互传”可把网盘文件在局域网内互传。",
+      "size": "",
+      "iconUrl": "",
+      "iconAsset": "",
+      "url": "",
+      "homepage": "https://pan.baidu.com/",
+      "developer": "官方"
+    },
+    {
+      "name": "阿里云盘",
+      "packageName": "com.alicloud.databox",
+      "category": "other",
+      "version": "",
+      "versionCode": 0,
+      "summary": "官方入口，阿里云盘资源车机端获取",
+      "desc": "阿里云盘官方入口，点击“前往”打开官网下载官方客户端。",
+      "size": "",
+      "iconUrl": "",
+      "iconAsset": "",
+      "url": "",
+      "homepage": "https://www.alipan.com/",
+      "developer": "官方"
+    },
+    {
+      "name": "夸克网盘",
+      "packageName": "com.quark.browser",
+      "category": "other",
+      "version": "",
+      "versionCode": 0,
+      "summary": "官方入口，夸克网盘资源车机端获取",
+      "desc": "夸克网盘（夸克浏览器内置）官方入口，点击“前往”打开官网下载官方客户端。",
+      "size": "",
+      "iconUrl": "",
+      "iconAsset": "",
+      "url": "",
+      "homepage": "https://pan.quark.cn/",
+      "developer": "官方"
+    },
+    {
+      "name": "文件互传",
+      "packageName": "com.carstore.market.action.file_share",
+      "category": "tool",
+      "version": "",
+      "versionCode": 0,
+      "summary": "车机下载目录共享到局域网，手机 / 电脑浏览器直接管理",
+      "desc": "把车机“下载”目录通过局域网共享出来，手机（鸿蒙 / 安卓）与电脑用浏览器打开提示地址即可浏览、下载、上传、重命名、删除文件。支持车机自己开热点、车机连接手机热点、双方连接同一路由器三种网络场景。",
+      "size": "",
+      "iconUrl": "",
+      "iconAsset": "",
+      "url": "",
+      "homepage": "",
+      "developer": "CarStore 内置",
+      "action": "file_share"
+    },
+    {
+      "name": "清理下载缓存",
+      "packageName": "com.carstore.market.action.clean_cache",
+      "category": "tool",
+      "version": "",
+      "versionCode": 0,
+      "summary": "清理下载分片残留、应用缓存与已下载安装包",
+      "desc": "统计并清理下载目录里的分片残留（.part / .part.meta）、应用缓存目录以及已下载的安装包，释放车机存储空间。",
+      "size": "",
+      "iconUrl": "",
+      "iconAsset": "",
+      "url": "",
+      "homepage": "",
+      "developer": "CarStore 内置",
+      "action": "tools"
+    },
+    {
+      "name": "应用管理",
+      "packageName": "com.carstore.market.action.app_manager",
+      "category": "tool",
+      "version": "",
+      "versionCode": 0,
+      "summary": "打开系统应用管理，卸载或查看已装应用",
+      "desc": "跳转车机系统应用管理界面，查看、停用或卸载已安装应用。",
+      "size": "",
+      "iconUrl": "",
+      "iconAsset": "",
+      "url": "",
+      "homepage": "",
+      "developer": "CarStore 内置",
+      "action": "app_manager"
     }
   ]
 }

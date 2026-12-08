@@ -93,21 +93,39 @@ public class StoreModel {
         /** 解析时的来源页 Referer，部分官方接口校验来源，缺失会返回 403，可留空 */
         public String referer = "";
 
+        /** 内置功能入口：file_share=文件互传；留空表示普通可下载应用 */
+        public String action = "";
+
         /** 是否配置了动态解析 */
         public boolean hasResolver() {
             return resolveUrl != null && !resolveUrl.trim().isEmpty();
         }
 
-        /** 是否可以直接下载：静态 .apk 直链或配置了动态解析 */
+        /** 是否可以直接下载：静态 .apk 直链、任意 http(s) 直链（含 302 跳转，如酷狗官方下载页）
+         *  或配置了动态解析 */
         public boolean canDownload() {
-            return isDirectApk() || hasResolver();
+            if (hasResolver()) {
+                return true;
+            }
+            if (isDirectApk()) {
+                return true;
+            }
+            String u = url == null ? "" : url.trim().toLowerCase();
+            return u.startsWith("http://") || u.startsWith("https://");
         }
 
         public String key() {
-            if (packageName != null && !packageName.trim().isEmpty()) {
-                return packageName.trim();
+            String pkg = packageName == null ? "" : packageName.trim();
+            if (pkg.isEmpty()) {
+                return name == null ? "" : name.trim();
             }
-            return name == null ? "" : name.trim();
+            // 同一包名可能存在多条（如 64 位 / 32 位兼容版），
+            // 用条目名做后缀区分，避免下载进度、暂停状态和文件互相覆盖
+            String tag = name == null ? "" : name.trim();
+            if (tag.isEmpty()) {
+                return pkg;
+            }
+            return pkg + "#" + Integer.toHexString(Math.abs(tag.hashCode()));
         }
 
         public boolean isDirectApk() {

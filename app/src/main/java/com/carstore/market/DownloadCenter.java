@@ -11,14 +11,16 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 下载中心：系统 DownloadManager，安装包落到应用自己的外部目录，无需存储权限；
- *  GitHub 链接自动改走加速镜像，失败后按候选顺序自动切换通道重试 */
+/** 下载中心：默认走 IdmDownloader 多连接分块引擎（参考 IDM），
+ *  GitHub 链接自动备好加速镜像候选，失败后按候选顺序自动切换通道重试 */
 public class DownloadCenter {
 
     public static final int STATE_NONE = 0;
     public static final int STATE_RUNNING = 1;
     public static final int STATE_DONE = 2;
     public static final int STATE_FAILED = 3;
+    /** 已暂停（仅自研引擎支持），点击可继续 */
+    public static final int STATE_PAUSED = 4;
 
     private static final String SUFFIX_MIRRORS = "#mirrors";
     private static final String SUFFIX_INDEX = "#mirrorIndex";
@@ -28,11 +30,13 @@ public class DownloadCenter {
     private final Context app;
     private final DownloadManager dm;
     private final SharedPreferences prefs;
+    private final IdmDownloader idm;
 
     public DownloadCenter(Context context) {
         this.app = context.getApplicationContext();
         this.dm = (DownloadManager) app.getSystemService(Context.DOWNLOAD_SERVICE);
         this.prefs = app.getSharedPreferences("carstore_downloads", Context.MODE_PRIVATE);
+        this.idm = new IdmDownloader(app);
     }
 
     public long downloadIdOf(String key) {
@@ -59,7 +63,13 @@ public class DownloadCenter {
         List<String> candidates = GithubMirror.candidates(url);
         saveCandidates(entry.key(), candidates);
         setIndex(entry.key(), 0);
-        return enqueue(entry, candidates.get(0));
+        long old = downloadIdOf(entry.key());
+        if (IdmDownloader.isIdmId(old)) {
+            idm.cancel(old);
+        }
+        long id = idm.submit(entry, candidates);
+        prefs.edit().putLong(entry.key(), id).apply();
+        return id;
     }
 
     private long enqueue(StoreModel.AppEntry entry, String url) {
@@ -129,36 +139,48 @@ public class DownloadCenter {
 
     /** 当前使用的是第几条候选通道（用于界面提示） */
     public int mirrorIndex(String key) {
+        long id = downloadIdOf(key);
+        if (IdmDownloader.isIdmId(id)) {
+            IdmDownloader.Task t = idm.taskOf(id);
+            if (t != null) {
+                return t.mirror;
+            }
+        }
         return prefs.getInt(key + SUFFIX_INDEX, 0);
     }
 
     /** 是否还有下一条候选通道可用 */
     public boolean canRetryMirror(String key) {
+        long id = downloadIdOf(key);
+        if (IdmDownloader.isIdmId(id)) {
+            IdmDownloader.Task t = idm.taskOf(id);
+            return t != null && t.mirror + 1 < t.candidates.size();
+        }
         List<String> list = loadCandidates(key);
         return list.size() > 1 && mirrorIndex(key) + 1 < list.size();
     }
 
-    /** 换下一条候选通道（镜像/原始直链）重新下载，返回新的 downloadId；无可用通道返回 -1 */
+    /** 换下一条候选通道（镜像/原始直链）继续下载，返回任务 id；无可用通道返回 -1 */
     public long retryNextMirror(StoreModel.AppEntry entry) {
         if (entry == null) {
             return -1L;
         }
         String key = entry.key();
+        long id = downloadIdOf(key);
+        if (IdmDownloader.isIdmId(id)) {
+            if (idm.switchMirror(id)) {
+                setIndex(key, idm.taskOf(id) == null ? 0 : idm.taskOf(id).mirror);
+                return id;
+            }
+            return -1L;
+        }
         List<String> list = loadCandidates(key);
         int idx = mirrorIndex(key);
         if (idx + 1 >= list.size()) {
             return -1L;
         }
-        long old = downloadIdOf(key);
-        if (old > 0) {
-            try {
-                dm.remove(old);
-            } catch (Exception ignored) {
-            }
-        }
-        int next = idx + 1;
-        setIndex(key, next);
-        return enqueue(entry, list.get(next));
+        setIndex(key, idx + 1);
+        return start(entry);
     }
 
     private void saveCandidates(String key, List<String> list) {
@@ -190,8 +212,30 @@ public class DownloadCenter {
         prefs.edit().putInt(key + SUFFIX_INDEX, idx).apply();
     }
 
+    /** 暂停下载，返回是否成功（系统 DownloadManager 任务不支持暂停） */
+    public boolean pause(String key) {
+        long id = downloadIdOf(key);
+        return IdmDownloader.isIdmId(id) && idm.pause(id);
+    }
+
+    /** 继续被暂停的下载 */
+    public boolean resume(String key) {
+        long id = downloadIdOf(key);
+        return IdmDownloader.isIdmId(id) && idm.resume(id);
+    }
+
+    public boolean isPaused(String key) {
+        long id = downloadIdOf(key);
+        return IdmDownloader.isIdmId(id) && idm.isPaused(id);
+    }
+
     public void cancel(String key) {
         long id = downloadIdOf(key);
+        if (IdmDownloader.isIdmId(id)) {
+            idm.cancel(id);
+            clear(key);
+            return;
+        }
         if (id > 0) {
             try {
                 dm.remove(id);
@@ -205,6 +249,10 @@ public class DownloadCenter {
     public int[] statusOf(long id) {
         if (id <= 0) {
             return new int[]{STATE_NONE, -1, 0, 0};
+        }
+        if (IdmDownloader.isIdmId(id)) {
+            int[] st = idm.statusOf(id);
+            return st != null ? st : new int[]{STATE_NONE, -1, 0, 0};
         }
         Cursor c = null;
         try {
@@ -245,9 +293,17 @@ public class DownloadCenter {
     }
 
     /** 下载失败原因（中文短句），非失败态返回空串 */
+    /** 当前任务实际使用的并行通道数（0 表示系统下载器或未开始） */
+    public int idmChannels(long id) {
+        return IdmDownloader.isIdmId(id) ? idm.channelCountOf(id) : 0;
+    }
+
     public String failureReason(long id) {
         if (id <= 0) {
             return "";
+        }
+        if (IdmDownloader.isIdmId(id)) {
+            return idm.errorOf(id);
         }
         Cursor c = null;
         try {
@@ -290,6 +346,9 @@ public class DownloadCenter {
     public File apkFileOf(long id) {
         if (id <= 0) {
             return null;
+        }
+        if (IdmDownloader.isIdmId(id)) {
+            return idm.fileOf(id);
         }
         Cursor c = null;
         try {

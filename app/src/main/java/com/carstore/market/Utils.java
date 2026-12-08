@@ -69,6 +69,40 @@ public final class Utils {
         return hasDigit ? s : "";
     }
 
+    /** 版本号比较：a > b 返回 1，相等 0，a < b 返回 -1；任一侧无法解析时返回 0 */
+    public static int compareVersion(String a, String b) {
+        String x = cleanVersion(a);
+        String y = cleanVersion(b);
+        if (x.isEmpty() || y.isEmpty()) {
+            return 0;
+        }
+        String[] xs = x.split("[.\\-_+]");
+        String[] ys = y.split("[.\\-_+]");
+        int n = Math.max(xs.length, ys.length);
+        for (int i = 0; i < n; i++) {
+            long xi = i < xs.length ? digitsOf(xs[i]) : 0L;
+            long yi = i < ys.length ? digitsOf(ys[i]) : 0L;
+            if (xi != yi) {
+                return xi > yi ? 1 : -1;
+            }
+        }
+        return 0;
+    }
+
+    private static long digitsOf(String s) {
+        long v = 0L;
+        boolean any = false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < '0' || c > '9') {
+                break;
+            }
+            v = v * 10L + (c - '0');
+            any = true;
+        }
+        return any ? v : 0L;
+    }
+
     /** 清单里的版本号展示值：优先真实 versionName，其次 version，统一带 v 前缀 */
     public static String displayVersion(StoreModel.AppEntry entry) {
         if (entry == null) {

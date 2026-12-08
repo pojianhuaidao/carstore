@@ -2,6 +2,7 @@ package com.carstore.market;
 
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Environment;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -11,6 +12,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -24,6 +26,8 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
     public static final int S_INSTALL = 4;
     public static final int S_RETRY = 5;
     public static final int S_PAGE = 6;
+    /** 下载已暂停，点击继续 */
+    public static final int S_PAUSED = 7;
 
     public interface Callback {
         /** 点右侧操作按钮：下载 / 安装 / 打开 / 重试 / 前往 */
@@ -31,6 +35,9 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
 
         /** 点条目本体：进入软件简介页 */
         void onOpenDetail(StoreModel.AppEntry entry);
+
+        /** 长按下载按钮：确认取消下载 */
+        void onCancelConfirm(StoreModel.AppEntry entry);
     }
 
     private static final int[] PALETTE = {
@@ -141,6 +148,14 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
                 bgRes = R.drawable.bg_btn_ghost;
                 break;
             }
+            case S_PAUSED: {
+                long id = downloadCenter.downloadIdOf(e.key());
+                int[] st = downloadCenter.statusOf(id);
+                String pct = st[1] >= 0 ? st[1] + "%" : Utils.fileSize(st[2]);
+                text = "继续 " + pct;
+                bgRes = R.drawable.bg_btn_primary;
+                break;
+            }
             case S_INSTALL:
                 text = "安装";
                 bgRes = R.drawable.bg_btn_primary;
@@ -173,15 +188,31 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
                 bgRes == R.drawable.bg_btn_ghost ? R.color.accent : R.color.text_on_accent));
         // 按钮自己消费点击，避免冒泡到条目本体而误进详情页
         btn.setOnClickListener(v -> callback.onAction(e, stateOf(e)));
+        // 下载中/已暂停时长按才走取消下载，点击只做暂停与继续
+        btn.setOnLongClickListener(v -> {
+            int s = stateOf(e);
+            if (s == S_PROGRESS || s == S_PAUSED) {
+                callback.onCancelConfirm(e);
+                return true;
+            }
+            return false;
+        });
     }
 
     /** 计算条目状态 */
     public int stateOf(StoreModel.AppEntry e) {
+        // 内置功能入口（文件互传等）不是可下载应用，直接作为打开态
+        if (!Utils.isEmpty(e.action)) {
+            return S_OPEN;
+        }
         long id = downloadCenter.downloadIdOf(e.key());
         if (id > 0) {
             int[] st = downloadCenter.statusOf(id);
             if (st[0] == DownloadCenter.STATE_RUNNING) {
                 return S_PROGRESS;
+            }
+            if (st[0] == DownloadCenter.STATE_PAUSED) {
+                return S_PAUSED;
             }
             if (st[0] == DownloadCenter.STATE_DONE) {
                 return S_INSTALL;
@@ -192,15 +223,39 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         }
         InstalledApps.Info info = installed.query(e.packageName);
         if (info.installed) {
+            // 先按实时探测到的最新版本比，再退回清单里的 versionCode，避免漏掉更新
+            String latest = Utils.cleanVersion(VersionProbe.displayVersion(ctx, e));
+            String local = Utils.cleanVersion(info.versionName);
+            if (!latest.isEmpty() && !local.isEmpty() && Utils.compareVersion(latest, local) > 0) {
+                return S_UPDATE;
+            }
             if (e.versionCode > 0 && info.versionCode > 0 && info.versionCode < e.versionCode) {
                 return S_UPDATE;
             }
             return S_OPEN;
         }
+        // 下载记录缺失（如升级后键变化）时，用磁盘上已完成的安装包兜底
+        if (hasLocalApk(e)) {
+            return S_INSTALL;
+        }
         if (!e.canDownload()) {
             return S_PAGE;
         }
         return S_DOWNLOAD;
+    }
+
+    /** 下载目录里是否已有该条目的完整安装包 */
+    private boolean hasLocalApk(StoreModel.AppEntry e) {
+        try {
+            File dir = ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            if (dir == null) {
+                return false;
+            }
+            File f = new File(dir, e.fileName());
+            return f.isFile() && f.length() > 0;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     @Override
