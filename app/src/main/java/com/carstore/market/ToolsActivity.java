@@ -47,6 +47,13 @@ public class ToolsActivity extends AppCompatActivity {
         Button btnAppManager = findViewById(R.id.btnAppManager);
         Button btnShare = findViewById(R.id.btnShare);
 
+        findViewById(R.id.btnBack).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                finish();
+            }
+        });
+
         btnCleanCache.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
