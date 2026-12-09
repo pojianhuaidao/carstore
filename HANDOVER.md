@@ -25,3 +25,5 @@ AIGC:
 | 2026-12-04 14:15 | v1.4.6 | com.carstore.market | 1.4.6 / 11 | arm64-v8a | CarStore-v1.4.6-arm64-v8a.apk | 3.08 | 339a954761adef0a | fdb384a |
 | 2026-12-08 09:13 | v1.4.7 | com.carstore.market | 1.4.7 / 12 | arm64-v8a | CarStore-v1.4.7-arm64-v8a.apk | 3.08 | 3f8d7369ab85548d | ce3fbc4 |
 | 2026-12-08 14:10 | v1.4.8（本地构建） | com.carstore.market | 1.4.8 / 13 | arm64-v8a | CarStore-v1.4.8-arm64-v8a.apk | 3.08 | 010a228a884e16cd | db4922c |
+| 2026-12-09 09:02 | v1.5.1 | com.carstore.market | 1.5.1 / 16 | arm64-v8a | CarStore-v1.5.1-arm64-v8a.apk | 3.11 | 02b59cc83f4c901c | 61c4b3c |
+| 2026-12-09 14:10 | v1.5.2（本地构建） | com.carstore.market | 1.5.2 / 17 | arm64-v8a | CarStore-v1.5.2-arm64-v8a.apk | 3.11 | 5f42efafe88a54f4 | - |

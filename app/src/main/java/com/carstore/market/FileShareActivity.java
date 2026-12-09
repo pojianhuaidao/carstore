@@ -175,6 +175,13 @@ public class FileShareActivity extends AppCompatActivity {
         btnOpenDir = findViewById(R.id.btnOpenDir);
         btnPermission = findViewById(R.id.btnPermission);
 
+        findViewById(R.id.btnBack).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                finish();
+            }
+        });
+
         btnToggle.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
