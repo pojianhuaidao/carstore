@@ -300,16 +300,33 @@
             android:textColor="@color/text_primary"
             android:textSize="15sp" />
 
-        <Button
-            android:id="@+id/btnAction"
+        <!-- 下载按钮容器：下载中在按钮底层铺进度，按钮同时保持整块可点击 -->
+        <FrameLayout
             android:layout_width="0dp"
             android:layout_height="52dp"
             android:layout_marginStart="14dp"
-            android:layout_weight="1.4"
-            android:background="@drawable/bg_btn_primary"
-            android:text="下载"
-            android:textColor="@color/text_on_accent"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:layout_weight="1.4">
+
+            <ProgressBar
+                android:id="@+id/pbAction"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:indeterminate="false"
+                android:max="100"
+                android:progress="0"
+                android:progressDrawable="@drawable/bg_btn_progress"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/btnAction"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_btn_primary"
+                android:text="下载"
+                android:textColor="@color/text_on_accent"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+        </FrameLayout>
     </LinearLayout>
 </LinearLayout>

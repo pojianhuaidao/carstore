@@ -137,6 +137,23 @@ public class IdmDownloader {
         }
     });
 
+    /** 进程级单例：列表页与详情页必须看到同一份任务表，否则详情页查不到已开始的下载 */
+    private static volatile IdmDownloader INSTANCE = null;
+
+    public static IdmDownloader get(Context context) {
+        IdmDownloader local = INSTANCE;
+        if (local == null) {
+            synchronized (IdmDownloader.class) {
+                local = INSTANCE;
+                if (local == null) {
+                    local = new IdmDownloader(context);
+                    INSTANCE = local;
+                }
+            }
+        }
+        return local;
+    }
+
     public IdmDownloader(Context context) {
         File d = context.getApplicationContext().getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
         if (d == null) {

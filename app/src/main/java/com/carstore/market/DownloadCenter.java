@@ -36,7 +36,8 @@ public class DownloadCenter {
         this.app = context.getApplicationContext();
         this.dm = (DownloadManager) app.getSystemService(Context.DOWNLOAD_SERVICE);
         this.prefs = app.getSharedPreferences("carstore_downloads", Context.MODE_PRIVATE);
-        this.idm = new IdmDownloader(app);
+        // 统一取进程级单例，保证列表页发起的下载在详情页同样可查到进度
+        this.idm = IdmDownloader.get(app);
     }
 
     public long downloadIdOf(String key) {

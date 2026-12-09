@@ -9,6 +9,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.ImageView;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -40,6 +41,10 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
     private TextView tvDesc;
     private Button btnAction;
     private Button btnPage;
+    /** 下载中铺在按钮底层的进度条 */
+    private ProgressBar pbAction;
+    /** 当前按钮是否处于进度条形态，避免 800ms 轮询反复重建背景 */
+    private boolean progressMode = false;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean probing = false;
@@ -85,6 +90,7 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
         tvDesc = findViewById(R.id.tvDesc);
         btnAction = findViewById(R.id.btnAction);
         btnPage = findViewById(R.id.btnPage);
+        pbAction = findViewById(R.id.pbAction);
 
         ImageButton back = findViewById(R.id.btnBack);
         back.setOnClickListener(v -> finish());
@@ -277,6 +283,38 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
         tvVersionState.setText(label);
     }
 
+    /** 下载中：按钮变进度条形态——进度铺在底层，按钮仍整块可点，点击逻辑不变 */
+    private void showProgress(int percent) {
+        if (pbAction == null || btnAction == null) {
+            return;
+        }
+        if (pbAction.getVisibility() != View.VISIBLE) {
+            pbAction.setVisibility(View.VISIBLE);
+        }
+        pbAction.setProgress(Math.max(0, Math.min(100, percent)));
+        if (!progressMode) {
+            progressMode = true;
+            // 透明底让进度条透出来；文字改深色，保证在浅色轨道与主色填充上都看得清
+            btnAction.setBackgroundResource(R.drawable.bg_btn_plain);
+            btnAction.setTextColor(getResources().getColor(R.color.text_primary));
+        }
+    }
+
+    /** 非下载态：恢复主色实心按钮 */
+    private void hideProgress() {
+        if (pbAction == null || btnAction == null) {
+            return;
+        }
+        if (!progressMode) {
+            return;
+        }
+        progressMode = false;
+        pbAction.setProgress(0);
+        pbAction.setVisibility(View.GONE);
+        btnAction.setBackgroundResource(R.drawable.bg_btn_primary);
+        btnAction.setTextColor(getResources().getColor(R.color.text_on_accent));
+    }
+
     /** 根据下载 / 安装状态刷新主按钮 */
     private void refreshAction() {
         if (entry == null || btnAction == null) {
@@ -289,23 +327,27 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
             btnAction.setEnabled(true);
             // 服务器不给 Content-Length 时算不出百分比，改成展示已下载体积，避免出现 -1%
             int ch = downloadCenter.idmChannels(id);
-            String suffix = ch > 1 ? ("（" + ch + " 通道并行）") : "";
+            String suffix = ch > 1 ? (" · " + ch + " 通道") : "";
+            showProgress(st[1]);
             btnAction.setText(st[1] >= 0 ? ("下载中 " + st[1] + "%" + suffix)
-                    : ("下载中 " + Utils.fileSize(st[2]) + suffix));
+                    : ("下载中 " + Utils.fileSize(st[2])));
             return;
         }
         if (st != null && st[0] == DownloadCenter.STATE_PAUSED) {
             btnAction.setEnabled(true);
-            btnAction.setText(st[1] >= 0 ? ("已暂停 " + st[1] + "%，点击继续") : "已暂停，点击继续");
+            showProgress(st[1]);
+            btnAction.setText(st[1] >= 0 ? ("已暂停 " + st[1] + "% · 点击继续") : "已暂停 · 点击继续");
             return;
         }
         if (st != null && st[0] == DownloadCenter.STATE_DONE) {
             btnAction.setEnabled(true);
+            hideProgress();
             btnAction.setText("安装");
             return;
         }
         if (st != null && st[0] == DownloadCenter.STATE_FAILED) {
             btnAction.setEnabled(true);
+            hideProgress();
             btnAction.setText("重新下载");
             // 失败时把系统下载器给出的原因说清楚，避免只看到 0% 后跳到「重新下载」
             if (id != lastFailedShown) {
@@ -318,6 +360,7 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
             return;
         }
 
+        hideProgress();
         InstalledApps.Info info = installed.query(entry.packageName);
         if (info != null && info.installed) {
             String local = info.versionName == null ? "" : info.versionName;
