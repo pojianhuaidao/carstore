@@ -15,3 +15,5 @@ build.err
 output/
 tools/__pycache__/
 *.pyc
+
+build_log.txt
