@@ -287,6 +287,8 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
                 try {
                     VersionProbe.Result r = VersionProbe.probe(e);
                     if (r != null && r.isOk()) {
+                        // 列表与详情统一读该缓存，预取结果必须落缓存，否则列表读不到最新版本
+                        VersionProbe.remember(MainActivity.this, e, r);
                         handler.post(() -> {
                             if (appAdapter != null) {
                                 appAdapter.refreshVisible(rvApps);

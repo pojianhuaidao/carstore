@@ -158,6 +158,11 @@ public final class VersionProbe {
         }
     }
 
+    /** 供列表预取等外部流程写入探测结果，保证列表读到的是同一次探测值 */
+    public static void remember(Context context, StoreModel.AppEntry entry, Result r) {
+        save(context, entry, r);
+    }
+
     private static void save(Context context, StoreModel.AppEntry entry, Result r) {
         if (context == null || entry == null || r == null || !r.isOk()) {
             return;
@@ -354,9 +359,17 @@ public final class VersionProbe {
         }
         // 兼容「百度网盘Android版v13.39.2」这类带中文前缀的版本表述：提取首个版本号
         if (v.matches(".*[^0-9.vV ].*")) {
+            // 形如 build-81-0.3.23 / release-1.9.2-build46 的前缀会带出无关数字，
+            // 取最后一个合理版本号，避免把构建号当版本号
             java.util.regex.Matcher vm = java.util.regex.Pattern.compile("(\\d+(?:\\.\\d+){1,3})").matcher(v);
-            if (vm.find()) {
-                v = vm.group(1);
+            String last = null;
+            while (vm.find()) {
+                if (isPlausible(vm.group(1))) {
+                    last = vm.group(1);
+                }
+            }
+            if (last != null) {
+                v = last;
             }
         }
         while (v.endsWith(".")) {
