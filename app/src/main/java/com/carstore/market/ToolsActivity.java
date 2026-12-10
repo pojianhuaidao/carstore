@@ -99,6 +99,14 @@ public class ToolsActivity extends AppCompatActivity {
     }
 
     private void scan() {
+        scan(true);
+    }
+
+    /**
+     * 统计下载目录与缓存占用。
+     * updateHint 为 false 时只刷新汇总区，不覆盖结果区，避免刚刚弹出的清理结果被统计文案冲掉。
+     */
+    private void scan(final boolean updateHint) {
         tvSummary.setText("正在统计…");
         new Thread(new Runnable() {
             @Override
@@ -137,7 +145,9 @@ public class ToolsActivity extends AppCompatActivity {
                     @Override
                     public void run() {
                         tvSummary.setText(sb.toString());
-                        tvResult.setText("可清理约 " + Utils.fileSize(fp + fc) + "（分片残留与缓存）");
+                        if (updateHint) {
+                            tvResult.setText("可清理约 " + Utils.fileSize(fp + fc) + "（分片残留与缓存）");
+                        }
                     }
                 });
             }
@@ -145,35 +155,72 @@ public class ToolsActivity extends AppCompatActivity {
     }
 
     private void cleanCache() {
-        tvResult.setText("正在清理…");
+        // 先给即时反馈，避免后台清理期间界面毫无反应
+        tvResult.setText("正在清理下载缓存…");
+        Toast.makeText(this, "开始清理下载缓存", Toast.LENGTH_SHORT).show();
         new Thread(new Runnable() {
             @Override
             public void run() {
-                File dl = downloadDir();
                 long freed = 0;
-                File[] files = dl.listFiles();
-                if (files != null) {
-                    for (File f : files) {
-                        String n = f.getName().toLowerCase();
-                        if (n.endsWith(".part") || n.endsWith(".part.meta") || n.endsWith(".uploading")) {
-                            long s = sizeOf(f);
-                            if (deleteQuietly(f)) {
-                                freed += s;
+                int deleted = 0;
+                int busy = 0;
+                String error = "";
+                try {
+                    File dl = downloadDir();
+                    File[] files = dl.listFiles();
+                    if (files != null) {
+                        for (File f : files) {
+                            if (f == null || !f.isFile()) {
+                                continue;
+                            }
+                            String n = f.getName().toLowerCase();
+                            if (n.endsWith(".part") || n.endsWith(".part.meta") || n.endsWith(".uploading")
+                                    || n.endsWith(".tmp") || n.endsWith(".download")) {
+                                long s = sizeOf(f);
+                                if (deleteQuietly(f)) {
+                                    freed += s;
+                                    deleted++;
+                                } else {
+                                    busy++;
+                                }
                             }
                         }
                     }
-                }
-                freed += clearDir(getCacheDir());
-                File ext = getExternalCacheDir();
-                if (ext != null) {
-                    freed += clearDir(ext);
+                    freed += clearDir(getCacheDir());
+                    File ext = getExternalCacheDir();
+                    if (ext != null) {
+                        freed += clearDir(ext);
+                    }
+                } catch (Exception e) {
+                    error = e.getMessage() == null ? e.toString() : e.getMessage();
                 }
                 final long total = freed;
+                final int delCount = deleted;
+                final int busyCount = busy;
+                final String err = error;
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
-                        tvResult.setText("已清理 " + Utils.fileSize(total));
-                        scan();
+                        String msg;
+                        if (!Utils.isEmpty(err)) {
+                            msg = "清理失败：" + err;
+                        } else if (total <= 0 && delCount == 0 && busyCount == 0) {
+                            msg = "暂无可清理的下载缓存，当前已是最干净状态";
+                        } else {
+                            StringBuilder sb = new StringBuilder();
+                            sb.append("已清理 ").append(Utils.fileSize(total));
+                            if (delCount > 0) {
+                                sb.append("，删除分片 ").append(delCount).append(" 个");
+                            }
+                            if (busyCount > 0) {
+                                sb.append("，").append(busyCount).append(" 个分片正被下载占用未删除");
+                            }
+                            msg = sb.toString();
+                        }
+                        Toast.makeText(ToolsActivity.this, msg, Toast.LENGTH_LONG).show();
+                        tvResult.setText(msg);
+                        // 只刷新汇总区，不覆盖上面的清理结果
+                        scan(false);
                     }
                 });
             }

@@ -178,9 +178,8 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
     }
 
     private void bindInfo() {
-        // 与列表共用同一套展示逻辑：优先真实 versionName，其次实时探测结果，统一带 v 前缀
-        String listed = VersionProbe.displayVersion(this, entry);
-        tvVersion.setText(listed.isEmpty() ? "—" : listed);
+        // 版本号只展示在线检测结果，检测完成前先占位，不再回退清单标注的版本
+        tvVersion.setText("—");
         tvSize.setText(Utils.isEmpty(entry.size) ? "—" : entry.size);
 
         String source;
@@ -225,19 +224,9 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
         // 静态直链：版本号直接从当前下载地址里解析，链接一更新版本立刻跟着变
         if (!entry.hasResolver()) {
             String fromUrl = Utils.cleanVersion(VersionProbe.versionFromUrl(entry.url));
-            String listed = Utils.displayVersion(entry);
             if (!fromUrl.isEmpty()) {
                 tvVersion.setText("v" + fromUrl);
-                String listedClean = Utils.cleanVersion(listed);
-                if (!listedClean.isEmpty() && !listedClean.equals(fromUrl)) {
-                    tvVersionState.setText("官方直链 · 清单 " + listed);
-                } else {
-                    tvVersionState.setText("官方直链");
-                }
-                return;
-            }
-            if (!listed.isEmpty()) {
-                tvVersionState.setText("清单标注");
+                tvVersionState.setText("官方直链");
                 return;
             }
         }
@@ -250,10 +239,8 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
             }
             if (result != null && result.isOk()) {
                 applyVersion(result);
-            } else if (!Utils.displayVersion(entry).isEmpty()) {
-                tvVersion.setText(Utils.displayVersion(entry));
-                tvVersionState.setText("清单标注");
             } else {
+                tvVersion.setText("—");
                 tvVersionState.setText("暂未取到");
             }
         });
@@ -262,8 +249,8 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
     private void applyVersion(VersionProbe.Result result) {
         String probed = Utils.cleanVersion(result.version);
         if (probed.isEmpty()) {
-            tvVersion.setText(Utils.displayVersion(entry));
-            tvVersionState.setText("清单标注");
+            tvVersion.setText("—");
+            tvVersionState.setText("暂未取到");
             return;
         }
         tvVersion.setText("v" + probed);
@@ -274,11 +261,6 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
             label = "本机 " + local + " · 最新 v" + probed;
         } else {
             label = Utils.isEmpty(result.source) ? "官方最新" : result.source + "最新";
-        }
-        // 官方最新与清单标注不同时把清单值一并标出，说明差异来源
-        String listed = Utils.displayVersion(entry);
-        if (!listed.isEmpty() && !listed.equalsIgnoreCase("v" + probed)) {
-            label = label + " · 清单 " + listed;
         }
         tvVersionState.setText(label);
     }
@@ -364,11 +346,8 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
         InstalledApps.Info info = installed.query(entry.packageName);
         if (info != null && info.installed) {
             String local = info.versionName == null ? "" : info.versionName;
-            // 以实时探测到的最新版本为准，取不到才退回清单版本
-            String latest = Utils.cleanVersion(VersionProbe.displayVersion(this, entry));
-            if (latest.isEmpty()) {
-                latest = Utils.cleanVersion(Utils.displayVersion(entry));
-            }
+            // 版本比较同样只以在线检测结果为准，取不到时按「打开」处理
+            String latest = Utils.cleanVersion(VersionProbe.probedVersion(this, entry));
             if (!latest.isEmpty() && !Utils.isEmpty(local)
                     && Utils.compareVersion(latest, local) > 0) {
                 btnAction.setText("更新");

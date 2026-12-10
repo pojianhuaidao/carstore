@@ -267,7 +267,36 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
                 } catch (Exception ignored) {
                 }
             }
+            notifyUpdatable(snapshot);
         }).start();
+    }
+
+    /** 版本预取收尾：统计已安装应用里有多少个能升级，给一次汇总提示 */
+    private void notifyUpdatable(final java.util.List<StoreModel.AppEntry> list) {
+        int count = 0;
+        for (StoreModel.AppEntry e : list) {
+            if (e == null || Utils.isEmpty(e.packageName)) {
+                continue;
+            }
+            try {
+                InstalledApps.Info info = installed.query(e.packageName);
+                if (!info.installed) {
+                    continue;
+                }
+                String latest = Utils.cleanVersion(VersionProbe.displayVersion(this, e));
+                String local = Utils.cleanVersion(info.versionName);
+                if (!latest.isEmpty() && !local.isEmpty() && Utils.compareVersion(latest, local) > 0) {
+                    count++;
+                } else if (e.versionCode > 0 && info.versionCode > 0 && info.versionCode < e.versionCode) {
+                    count++;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        final int total = count;
+        if (total > 0) {
+            handler.post(() -> Toast.makeText(this, "检测到 " + total + " 个已安装应用有新版本，卡片上点『更新』即可升级", Toast.LENGTH_LONG).show());
+        }
     }
 
     /** 下载完成的安装包就地解出软件自带图标，卡片不再退化成首字母块 */

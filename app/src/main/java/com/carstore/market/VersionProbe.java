@@ -123,6 +123,24 @@ public final class VersionProbe {
         return Utils.displayVersion(entry);
     }
 
+    /**
+     * 只取在线探测到的最新版本，不做清单回退；没有探测结果时返回空串。
+     * 详情页只展示在线版本号，因此不能再用清单标注值兜底。
+     */
+    public static String probedVersion(Context context, StoreModel.AppEntry entry) {
+        if (context == null || entry == null) {
+            return "";
+        }
+        Result c = cached(context, entry);
+        if (c != null && c.isOk()) {
+            String v = Utils.cleanVersion(c.version);
+            if (!Utils.isEmpty(v)) {
+                return "v" + v;
+            }
+        }
+        return "";
+    }
+
     /** 读取未过期的缓存版本，没有则返回 null */
     public static Result cached(Context context, StoreModel.AppEntry entry) {
         if (context == null || entry == null) {
@@ -347,6 +365,13 @@ public final class VersionProbe {
         String v = s.trim();
         if (v.startsWith("v") || v.startsWith("V")) {
             v = v.substring(1);
+        }
+        // 兼容「百度网盘Android版v13.39.2」这类带中文前缀的版本表述：提取首个版本号
+        if (v.matches(".*[^0-9.vV ].*")) {
+            java.util.regex.Matcher vm = java.util.regex.Pattern.compile("(\\d+(?:\\.\\d+){1,3})").matcher(v);
+            if (vm.find()) {
+                v = vm.group(1);
+            }
         }
         while (v.endsWith(".")) {
             v = v.substring(0, v.length() - 1);
