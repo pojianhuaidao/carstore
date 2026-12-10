@@ -50,13 +50,11 @@ public final class VersionProbe {
             Pattern.compile("版本(?:号)?\\s*[:：]?\\s*(?:v|V)?\\s*(\\d+(?:\\.\\d+){1,3})"),
             // JS 变量：version = '8.9.5' / ver:"1.0.0"
             Pattern.compile("(?i)\\b(?:ver|version|verName|appVer)\\b\\s*[:=]\\s*[\"']v?(\\d+(?:\\.\\d+){1,3})[\"']"),
-            // 兜底：v8.9.5 这种带 v 的写法
-            Pattern.compile("(?i)\\bv(\\d+\\.\\d+(?:\\.\\d+){0,2})\\b"),
     };
 
     /** APK 文件名里的版本 */
     private static final Pattern FILE_VERSION =
-            Pattern.compile("(?i)(\\d+\\.\\d+(?:\\.\\d+){0,2})(?=[-_]|\\+build|\\.apk)");
+            Pattern.compile("(?i)(\\d+\\.\\d+(?:\\.\\d+){0,3})(?=[-_]|\\+build|\\.apk)");
 
     private static final Pattern SCRIPT_SRC = Pattern.compile(
             "(?is)<script[^>]*?\\bsrc\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))");
@@ -186,30 +184,54 @@ public final class VersionProbe {
             return null;
         }
         String url = "";
+        String apiVersion = "";
         // 1) 官方接口 / 官方页面里的直链，json 模式可同时拿到版本号
         if (entry.hasResolver()) {
             LinkResolver.Result r = LinkResolver.resolveDetailed(entry);
             if (r != null) {
                 url = r.url == null ? "" : r.url;
                 if (!Utils.isEmpty(r.version)) {
-                    String v = clean(r.version);
-                    if (!Utils.isEmpty(v)) {
-                        return new Result(v, "官方接口", url);
-                    }
+                    apiVersion = clean(r.version);
                 }
             }
-            // 2) 官方页面 / 页面引用的 JS 正文里找版本表述
+        }
+        if (Utils.isEmpty(url) && !Utils.isEmpty(entry.url)) {
+            url = entry.url;
+        }
+        String urlNoQuery = url.split("\\?")[0].toLowerCase(java.util.Locale.ROOT);
+        boolean apkLink = !Utils.isEmpty(urlNoQuery) && urlNoQuery.endsWith(".apk");
+        // 有些官方下载入口没有扩展名（https://download.kugou.com/dl/kugou_auto），
+        // 会 302 到安装包，这类也按安装包尝试读取版本
+        boolean archiveLink = apkLink || (!Utils.isEmpty(urlNoQuery)
+                && !urlNoQuery.endsWith("/")
+                && !urlNoQuery.matches(".*\\.(html?|jsp|php|aspx?|htm)$"));
+        // 2) 接口直接给出的版本（如 GitHub release 的 tag），最省事
+        if (!Utils.isEmpty(apiVersion)) {
+            return new Result(apiVersion, "官方接口", url);
+        }
+        // 3) 直链本身就是官方安装包：直接读包内清单的 versionName，
+        //    接口和文件名都不带版本号时（酷我车载公版等）靠这一步拿到最新版本，
+        //    也避免被官网页面里同厂商其它产品的版本文案带偏
+        if (archiveLink) {
+            Result fromApk = ApkVersionProbe.probe(url);
+            if (fromApk != null && fromApk.isOk()) {
+                return new Result(clean(fromApk.version), fromApk.source, url);
+            }
+        }
+        // 4) 直链文件名里的版本
+        String fromFile = versionFromUrl(url);
+        if (!Utils.isEmpty(fromFile)) {
+            return new Result(fromFile, "官方直链", url);
+        }
+        // 5) 官方页面 / 页面引用的 JS 正文里找版本表述
+        if (entry.hasResolver()) {
             String v = probePageVersion(entry.resolveUrl);
             if (!Utils.isEmpty(v)) {
                 return new Result(v, "官方页面", url);
             }
         }
-        // 3) 直链文件名里的版本
-        String fromFile = versionFromUrl(!Utils.isEmpty(url) ? url : entry.url);
-        if (!Utils.isEmpty(fromFile)) {
-            return new Result(fromFile, "官方直链", url);
-        }
-        // 4) 仍未取到版本时退回官网首页做页面探测，避免无直链条目被跳过
+        // 6) 官网首页兜底：安装包读不出（服务器不支持分段）时也允许页面兜底，
+        //    页面解析已不再扫描第三方脚本，避免把 jquery 之类的版本当成应用版本
         if (!Utils.isEmpty(entry.homepage)) {
             String homeV = probePageVersion(entry.homepage);
             if (!Utils.isEmpty(homeV)) {
@@ -266,31 +288,6 @@ public final class VersionProbe {
         if (hit != null) {
             Log.i(TAG, "页面版本: " + hit + " <- " + pageUrl);
             return hit;
-        }
-        // 页面正文没有，继续看它引用的脚本（很多官网版本号是 JS 渲染的）
-        int used = 0;
-        Set<String> seen = new LinkedHashSet<>();
-        Matcher m = SCRIPT_SRC.matcher(page.body);
-        while (m.find() && used < MAX_SCRIPT) {
-            String src = m.group(1) != null ? m.group(1)
-                    : (m.group(2) != null ? m.group(2) : m.group(3));
-            if (Utils.isEmpty(src)) {
-                continue;
-            }
-            String abs = absolutize(src.trim().replace("\\/", "/"), page.url);
-            if (abs == null || !seen.add(abs)) {
-                continue;
-            }
-            used++;
-            Page js = fetch(abs);
-            if (js == null || Utils.isEmpty(js.body)) {
-                continue;
-            }
-            String v = findVersion(js.body);
-            if (v != null) {
-                Log.i(TAG, "脚本版本: " + v + " <- " + abs);
-                return v;
-            }
         }
         return null;
     }
@@ -374,7 +371,7 @@ public final class VersionProbe {
             return false;
         }
         String[] parts = v.split("\\.");
-        if (parts.length < 2) {
+        if (parts.length < 2 || parts.length > 4) {
             return false;
         }
         try {
@@ -383,9 +380,11 @@ public final class VersionProbe {
                 return false;
             }
             for (String p : parts) {
-                if (Integer.parseInt(p) > 999) {
+                // 单段过长基本是时间戳（20260920152034），不是版本号
+                if (p.length() > 6) {
                     return false;
                 }
+                Integer.parseInt(p);
             }
         } catch (NumberFormatException e) {
             return false;

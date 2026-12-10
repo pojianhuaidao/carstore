@@ -250,11 +250,40 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
             return;
         }
         final java.util.List<StoreModel.AppEntry> snapshot = new java.util.ArrayList<>(model.apps);
-        new Thread(() -> {
-            for (StoreModel.AppEntry e : snapshot) {
-                if (e == null || !Utils.isEmpty(e.action)) {
-                    continue;
-                }
+        // 本机已安装的条目优先探测：用户最关心的是「这个能不能更新」，先点亮这批；
+        // 全部条目并发探测（4 路），避免逐条串行时首屏长时间只显示「下载」
+        final java.util.List<StoreModel.AppEntry> installedFirst = new java.util.ArrayList<>();
+        final java.util.List<StoreModel.AppEntry> others = new java.util.ArrayList<>();
+        for (StoreModel.AppEntry e : snapshot) {
+            if (e == null || !Utils.isEmpty(e.action)) {
+                continue;
+            }
+            boolean installedNow = false;
+            try {
+                InstalledApps.Info info = installed.query(e.packageName);
+                installedNow = info != null && info.installed;
+            } catch (Exception ignored) {
+            }
+            if (installedNow) {
+                installedFirst.add(e);
+            } else {
+                others.add(e);
+            }
+        }
+        final java.util.List<StoreModel.AppEntry> ordered = new java.util.ArrayList<>();
+        ordered.addAll(installedFirst);
+        ordered.addAll(others);
+        if (ordered.isEmpty()) {
+            return;
+        }
+        final java.util.concurrent.ExecutorService pool =
+                java.util.concurrent.Executors.newFixedThreadPool(4);
+        final java.util.concurrent.atomic.AtomicInteger left =
+                new java.util.concurrent.atomic.AtomicInteger(ordered.size());
+        final java.util.concurrent.atomic.AtomicBoolean updatableNotified =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        for (final StoreModel.AppEntry e : ordered) {
+            pool.execute(() -> {
                 try {
                     VersionProbe.Result r = VersionProbe.probe(e);
                     if (r != null && r.isOk()) {
@@ -264,11 +293,18 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
                             }
                         });
                     }
-                } catch (Exception ignored) {
+                } catch (Exception ex) {
+                    android.util.Log.w("Prefetch", "probe error " + e.packageName + " " + ex);
+                } finally {
+                    if (left.decrementAndGet() == 0) {
+                        pool.shutdown();
+                        if (updatableNotified.compareAndSet(false, true)) {
+                            notifyUpdatable(snapshot);
+                        }
+                    }
                 }
-            }
-            notifyUpdatable(snapshot);
-        }).start();
+            });
+        }
     }
 
     /** 版本预取收尾：统计已安装应用里有多少个能升级，给一次汇总提示 */
