@@ -66,16 +66,25 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         notifyDataSetChanged();
     }
 
-    /** 仅刷新可见项的下载进度 */
+    /** 刷新可见项：版本行要跟探测结果一起更新，不能只刷按钮 */
     public void refreshVisible(RecyclerView rv) {
         if (rv == null || items.isEmpty()) {
             return;
         }
         for (int i = 0; i < rv.getChildCount(); i++) {
             View child = rv.getChildAt(i);
+            if (child == null) {
+                continue;
+            }
             int pos = rv.getChildAdapterPosition(child);
             if (pos >= 0 && pos < items.size()) {
-                bindAction(child, items.get(pos));
+                RecyclerView.ViewHolder vh = rv.getChildViewHolder(child);
+                if (vh instanceof Holder) {
+                    // 完整重绑：本机版本 + 在线最新版本 + 按钮状态一致
+                    onBindViewHolder((Holder) vh, pos);
+                } else {
+                    bindAction(child, items.get(pos));
+                }
             }
         }
     }
