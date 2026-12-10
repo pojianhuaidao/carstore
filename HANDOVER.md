@@ -33,3 +33,14 @@ AIGC:
 | 2026-12-10 15:13 | v1.6.2 | com.carstore.market | 1.6.2 / 22 | arm64-v8a | CarStore-v1.6.2-arm64-v8a.apk | 3.19 | 07c6d62ccb918e29 | 6082d1e |
 | 2026-12-10 19:14 | v1.6.3 | com.carstore.market | 1.6.3 / 23 | arm64-v8a | CarStore-v1.6.3-arm64-v8a.apk | 3.19 | b31a03bc57a39c3b | 4412630 |
 | 2026-12-10 19:25 | v1.6.3 | com.carstore.market | 1.6.3 / 23 | arm64-v8a | CarStore-v1.6.3-arm64-v8a.apk | 3.19 | 7e18569289cbd9b5 | f5f0cf4 |
+| 2026-12-10 19:33 | v1.6.3 | com.carstore.market | 1.6.3 / 23 | arm64-v8a | CarStore-v1.6.3-arm64-v8a.apk | 3.19 | 946cb5344b903efe | 3718aab |
+
+## v1.6.3 修复说明（2026-12-10）
+
+- 根因一：Android 11+ 包可见性限制，未声明 QUERY_ALL_PACKAGES 时 getPackageInfo 对已装应用抛 NameNotFoundException，列表误判为未安装，只显示「下载」。已在 AndroidManifest 声明该权限，并为 InstalledApps 增加全量列表兜底与失败日志。
+- 根因二：列表预取调用 VersionProbe.probe() 后未写入探测缓存，列表读到的在线版本恒为空，只会出现「下载/打开」。已新增 VersionProbe.remember() 并在预取成功后落缓存。
+- 根因三：探测完成后仅重绑按钮，版本行文本不刷新。refreshVisible 改为整条卡片重绑。
+- 根因四：GitHub tag 形如 build-81-0.3.23，旧清洗逻辑取首个版本号得到 81.0.3。改为取最后一个合理版本号。
+- 清单：HiCar 接收端同步 0.3.23（含直链），酷我音乐车载公版补 7.8.2.20（取自官方安装包实际 versionName）。
+- 实机验证（MuMu / Android 15，HiCar 本机 0.3.16）：列表显示「可更新 · 本机 v0.3.16 · 最新 v0.3.23」+「更新」；详情页同样显示对照与「更新」；酷我卡片显示「最新 v7.8.2.20」。
+- CI 运行号：48536016572（tag v1.6.3，commit 3718aab）。
