@@ -18,12 +18,15 @@ public class StoreModel {
     public final List<AppEntry> apps = new ArrayList<>();
 
     public List<AppEntry> appsOf(String categoryId) {
-        if (categoryId == null || "all".equals(categoryId)) {
-            return new ArrayList<>(apps);
-        }
+        boolean all = categoryId == null || "all".equals(categoryId);
         List<AppEntry> result = new ArrayList<>();
         for (AppEntry e : apps) {
-            if (categoryId.equals(e.category)) {
+            if (all) {
+                // 「全部应用」只汇入可下载的软件条目，「实用工具」分类单独入口，不再重复出现
+                if (!"tool".equals(e.category)) {
+                    result.add(e);
+                }
+            } else if (categoryId.equals(e.category)) {
                 result.add(e);
             }
         }

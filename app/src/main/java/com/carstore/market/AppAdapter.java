@@ -95,10 +95,22 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
     public void onBindViewHolder(@NonNull Holder h, int position) {
         StoreModel.AppEntry e = items.get(position);
         h.name.setText(e.name);
-        // 列表与详情页共用同一套版本展示逻辑，避免两处显示不一致
-        String verText = VersionProbe.probedVersion(ctx, e);
+        // 版本行：本机已装版本与线上最新版本分开呈现，能升级时明确标出「可更新」
+        String online = Utils.cleanVersion(VersionProbe.probedVersion(ctx, e));
+        InstalledApps.Info info = installed.query(e.packageName);
+        String local = (info != null && info.installed) ? Utils.cleanVersion(info.versionName) : "";
+        boolean updatable = !online.isEmpty() && !local.isEmpty()
+                && Utils.compareVersion(online, local) > 0;
+        String verText;
+        if (updatable) {
+            verText = "可更新 · 本机 v" + local + " · 最新 v" + online;
+        } else if (!local.isEmpty()) {
+            verText = online.isEmpty() ? "本机 v" + local : "本机 v" + local + " · 最新 v" + online;
+        } else {
+            verText = online.isEmpty() ? "" : "最新 v" + online;
+        }
         h.summary.setText(Utils.isEmpty(e.summary)
-                ? (verText.isEmpty() ? "官方渠道应用" : "版本 " + verText)
+                ? (verText.isEmpty() ? "官方渠道应用" : verText)
                 : e.summary);
         String sub = verText;
         if (!Utils.isEmpty(e.size)) {

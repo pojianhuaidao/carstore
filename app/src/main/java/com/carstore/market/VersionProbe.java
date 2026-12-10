@@ -209,6 +209,13 @@ public final class VersionProbe {
         if (!Utils.isEmpty(fromFile)) {
             return new Result(fromFile, "官方直链", url);
         }
+        // 4) 仍未取到版本时退回官网首页做页面探测，避免无直链条目被跳过
+        if (!Utils.isEmpty(entry.homepage)) {
+            String homeV = probePageVersion(entry.homepage);
+            if (!Utils.isEmpty(homeV)) {
+                return new Result(homeV, "官方页面", url);
+            }
+        }
         return new Result("", "", url);
     }
 

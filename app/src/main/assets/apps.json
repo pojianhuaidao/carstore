@@ -1,6 +1,6 @@
 {
   "title": "车机应用商店",
-  "manifestVersion": "1.6.0",
+  "manifestVersion": "1.6.1",
   "manifestUrl": "",
   "categories": [
     {
@@ -169,19 +169,19 @@
       "name": "HiCar 车机接收端（自建）",
       "packageName": "com.pojianhuaidao.hc",
       "category": "carlink",
-      "version": "0.3.15",
-      "versionCode": 315,
+      "version": "0.3.22",
+      "versionCode": 0,
       "summary": "自建 HiCar 接收端，手机 HiCar 无线投屏到车机大屏",
       "size": "11.3 MB",
       "iconUrl": "",
-      "url": "https://github.com/pojianhuaidao/openHC/releases/download/build-70-0.3.15/HiCar-0.3.15-release-8916414.apk",
+      "url": "https://github.com/pojianhuaidao/openHC/releases/download/build-78-0.3.22/HiCar-0.3.22-release-1f78d32.apk",
       "homepage": "https://github.com/pojianhuaidao/openHC",
       "resolveUrl": "https://api.github.com/repos/pojianhuaidao/openHC/releases/latest",
       "resolveType": "json",
       "resolveRegex": "HiCar[^/]*\\.apk$",
       "resolvePath": "assets[0].browser_download_url",
       "resolveVersionPath": "tag_name",
-      "versionName": "0.3.15",
+      "versionName": "0.3.22",
       "iconAsset": "com.pojianhuaidao.hc.png"
     },
     {
@@ -613,36 +613,6 @@
       "referer": "https://pan.baidu.com/download"
     },
     {
-      "name": "阿里云盘",
-      "packageName": "com.alicloud.databox",
-      "category": "other",
-      "version": "",
-      "versionCode": 0,
-      "summary": "官方入口，阿里云盘资源车机端获取",
-      "desc": "阿里云盘官方入口，点击“前往”打开官网下载官方客户端。",
-      "size": "",
-      "iconUrl": "",
-      "iconAsset": "",
-      "url": "",
-      "homepage": "https://www.alipan.com/",
-      "developer": "官方"
-    },
-    {
-      "name": "夸克网盘",
-      "packageName": "com.quark.browser",
-      "category": "other",
-      "version": "",
-      "versionCode": 0,
-      "summary": "官方入口，夸克网盘资源车机端获取",
-      "desc": "夸克网盘（夸克浏览器内置）官方入口，点击“前往”打开官网下载官方客户端。",
-      "size": "",
-      "iconUrl": "",
-      "iconAsset": "",
-      "url": "",
-      "homepage": "https://pan.quark.cn/",
-      "developer": "官方"
-    },
-    {
       "name": "文件互传",
       "packageName": "com.carstore.market.action.file_share",
       "category": "tool",
@@ -759,7 +729,7 @@
     {
       "name": "ES 文件浏览器",
       "packageName": "com.estrongs.android.pop",
-      "category": "tool",
+      "category": "other",
       "version": "4.2.8.1",
       "versionCode": 10141,
       "summary": "本地文件与 U 盘管理，支持局域网共享",

@@ -594,7 +594,7 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
             return;
         }
         boolean changed = false;
-        for (StoreModel.AppEntry e : model.appsOf(currentCategory)) {
+        for (StoreModel.AppEntry e : model.apps) {
             long id = downloadCenter.downloadIdOf(e.key());
             if (id <= 0) {
                 continue;
@@ -620,7 +620,7 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
         if (model == null) {
             return false;
         }
-        for (StoreModel.AppEntry e : model.appsOf(currentCategory)) {
+        for (StoreModel.AppEntry e : model.apps) {
             long id = downloadCenter.downloadIdOf(e.key());
             if (id > 0) {
                 int[] st = downloadCenter.statusOf(id);

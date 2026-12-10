@@ -178,8 +178,9 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
     }
 
     private void bindInfo() {
-        // 版本号只展示在线检测结果，检测完成前先占位，不再回退清单标注的版本
-        tvVersion.setText("—");
+        // 版本号只展示真实数据：先用本机已装版本占位，探测到线上版本后再刷新
+        String installedVer = Utils.cleanVersion(AppActions.installedVersion(this, entry.packageName));
+        tvVersion.setText(installedVer.isEmpty() ? "—" : "v" + installedVer);
         tvSize.setText(Utils.isEmpty(entry.size) ? "—" : entry.size);
 
         String source;
@@ -225,8 +226,7 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
         if (!entry.hasResolver()) {
             String fromUrl = Utils.cleanVersion(VersionProbe.versionFromUrl(entry.url));
             if (!fromUrl.isEmpty()) {
-                tvVersion.setText("v" + fromUrl);
-                tvVersionState.setText("官方直链");
+                applyVersion(new VersionProbe.Result(fromUrl, "官方直链", entry.url));
                 return;
             }
         }
@@ -240,8 +240,10 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
             if (result != null && result.isOk()) {
                 applyVersion(result);
             } else {
-                tvVersion.setText("—");
-                tvVersionState.setText("暂未取到");
+                String localVer = Utils.cleanVersion(AppActions.installedVersion(this, entry.packageName));
+                tvVersion.setText(localVer.isEmpty() ? "—" : "v" + localVer);
+                tvVersionState.setText(localVer.isEmpty() ? "暂未取到" : "本机版本 · 线上版本暂未取到");
+                refreshAction();
             }
         });
     }
@@ -249,20 +251,26 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
     private void applyVersion(VersionProbe.Result result) {
         String probed = Utils.cleanVersion(result.version);
         if (probed.isEmpty()) {
-            tvVersion.setText("—");
-            tvVersionState.setText("暂未取到");
+            String localVer = Utils.cleanVersion(AppActions.installedVersion(this, entry.packageName));
+            tvVersion.setText(localVer.isEmpty() ? "—" : "v" + localVer);
+            tvVersionState.setText(localVer.isEmpty() ? "暂未取到" : "本机版本 · 线上版本暂未取到");
             return;
         }
         tvVersion.setText("v" + probed);
         String label;
-        // 本机已装版本低于官方最新时给出提示，方便用户判断要不要更新
-        String local = AppActions.installedVersion(this, entry.packageName);
-        if (!Utils.isEmpty(local) && !local.equals(probed)) {
-            label = "本机 " + local + " · 最新 v" + probed;
+        // 本机已装版本与线上最新版本分开呈现：低于最新时明确标出旧版本，按钮转「更新」
+        String local = Utils.cleanVersion(AppActions.installedVersion(this, entry.packageName));
+        String sourceLabel = Utils.isEmpty(result.source) ? "官方" : result.source;
+        if (!local.isEmpty() && Utils.compareVersion(probed, local) > 0) {
+            label = "可更新 · 本机 v" + local + " · 最新 v" + probed;
+        } else if (!local.isEmpty()) {
+            label = "本机 v" + local + " · 已是最新（" + sourceLabel + "）";
         } else {
-            label = Utils.isEmpty(result.source) ? "官方最新" : result.source + "最新";
+            label = sourceLabel + "最新";
         }
         tvVersionState.setText(label);
+        // 版本确认后同步刷新操作按钮，本机低于线上时按钮转「更新」
+        refreshAction();
     }
 
     /** 下载中：按钮变进度条形态——进度铺在底层，按钮仍整块可点，点击逻辑不变 */
