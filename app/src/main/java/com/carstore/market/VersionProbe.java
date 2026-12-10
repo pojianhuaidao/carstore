@@ -106,24 +106,6 @@ public final class VersionProbe {
     }
 
     /**
-     * 列表与详情页共用的版本展示值：优先已探测到的官方最新版本，回退清单标注版本。
-     * 保证同一应用在两处显示完全一致。
-     */
-    public static String displayVersion(Context context, StoreModel.AppEntry entry) {
-        if (entry == null) {
-            return "";
-        }
-        Result c = cached(context, entry);
-        if (c != null && c.isOk()) {
-            String v = Utils.cleanVersion(c.version);
-            if (!Utils.isEmpty(v)) {
-                return "v" + v;
-            }
-        }
-        return Utils.displayVersion(entry);
-    }
-
-    /**
      * 只取在线探测到的最新版本，不做清单回退；没有探测结果时返回空串。
      * 详情页只展示在线版本号，因此不能再用清单标注值兜底。
      */

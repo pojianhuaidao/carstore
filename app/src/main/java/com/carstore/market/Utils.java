@@ -103,18 +103,6 @@ public final class Utils {
         return any ? v : 0L;
     }
 
-    /** 清单里的版本号展示值：优先真实 versionName，其次 version，统一带 v 前缀 */
-    public static String displayVersion(StoreModel.AppEntry entry) {
-        if (entry == null) {
-            return "";
-        }
-        String v = cleanVersion(entry.versionName);
-        if (v.isEmpty()) {
-            v = cleanVersion(entry.version);
-        }
-        return v.isEmpty() ? "" : "v" + v;
-    }
-
     /** 字节数转可读体积，用于服务器未返回长度时展示下载进度 */
     public static String fileSize(long bytes) {
         if (bytes <= 0) {

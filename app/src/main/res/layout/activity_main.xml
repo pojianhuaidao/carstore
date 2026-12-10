@@ -56,7 +56,7 @@
             android:overScrollMode="never"
             android:scrollbars="none" />
 
-        <!-- 底部清单提示已隐藏，清单文件仍可通过外部路径编辑 -->
+        <!-- 底部说明文案，默认隐藏；文案见 strings.xml 的 nav_footer -->
         <TextView
             android:id="@+id/tvNavFooter"
             android:layout_width="match_parent"

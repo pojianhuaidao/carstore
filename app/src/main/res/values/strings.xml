@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">车机应用商店</string>
     <string name="brand">应用商店</string>
-    <string name="nav_footer">清单：apps.json</string>
+    <string name="nav_footer">官方渠道应用 · 长按刷新</string>
     <string name="count_format">共 %1$d 款</string>
     <string name="empty_title">该分类下暂时没有应用</string>
     <string name="empty_hint">编辑 apps.json 后点击右上角刷新即可载入</string>

@@ -96,7 +96,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         StoreModel.AppEntry e = items.get(position);
         h.name.setText(e.name);
         // 列表与详情页共用同一套版本展示逻辑，避免两处显示不一致
-        String verText = VersionProbe.displayVersion(ctx, e);
+        String verText = VersionProbe.probedVersion(ctx, e);
         h.summary.setText(Utils.isEmpty(e.summary)
                 ? (verText.isEmpty() ? "官方渠道应用" : "版本 " + verText)
                 : e.summary);
@@ -224,7 +224,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         InstalledApps.Info info = installed.query(e.packageName);
         if (info.installed) {
             // 先按实时探测到的最新版本比，再退回清单里的 versionCode，避免漏掉更新
-            String latest = Utils.cleanVersion(VersionProbe.displayVersion(ctx, e));
+            String latest = Utils.cleanVersion(VersionProbe.probedVersion(ctx, e));
             String local = Utils.cleanVersion(info.versionName);
             if (!latest.isEmpty() && !local.isEmpty() && Utils.compareVersion(latest, local) > 0) {
                 return S_UPDATE;

@@ -242,8 +242,8 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
     }
 
     /**
-     * 清单里的版本号只做兜底：加载完成后逐条向官方渠道探测最新版本，
-     * 探测结果进 VersionProbe 缓存，列表与详情页统一显示实时版本。
+     * 加载完成后逐条向官方渠道探测最新版本，探测结果进 VersionProbe 缓存，
+     * 列表与详情页只显示在线版本，探测不到时不显示版本号，不做清单兜底。
      */
     private void prefetchVersions() {
         if (model == null || model.apps.isEmpty()) {
@@ -283,7 +283,7 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
                 if (!info.installed) {
                     continue;
                 }
-                String latest = Utils.cleanVersion(VersionProbe.displayVersion(this, e));
+                String latest = Utils.cleanVersion(VersionProbe.probedVersion(this, e));
                 String local = Utils.cleanVersion(info.versionName);
                 if (!latest.isEmpty() && !local.isEmpty() && Utils.compareVersion(latest, local) > 0) {
                     count++;
