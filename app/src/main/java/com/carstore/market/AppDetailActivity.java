@@ -262,11 +262,13 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
         String local = Utils.cleanVersion(AppActions.installedVersion(this, entry.packageName));
         String sourceLabel = Utils.isEmpty(result.source) ? "官方" : result.source;
         if (!local.isEmpty() && Utils.compareVersion(probed, local) > 0) {
-            label = "可更新 · 本机 v" + local + " · 最新 v" + probed;
+            label = "可更新 · 本机 v" + local + " · 线上 v" + probed;
+        } else if (!local.isEmpty() && Utils.compareVersion(probed, local) < 0) {
+            label = "本机 v" + local + " · " + sourceLabel + "发布 v" + probed + "（低于本机）";
         } else if (!local.isEmpty()) {
             label = "本机 v" + local + " · 已是最新（" + sourceLabel + "）";
         } else {
-            label = sourceLabel + "最新";
+            label = sourceLabel + "发布 v" + probed;
         }
         tvVersionState.setText(label);
         // 版本确认后同步刷新操作按钮，本机低于线上时按钮转「更新」
@@ -419,8 +421,23 @@ public class AppDetailActivity extends Activity implements AppActions.Callback {
         }
         InstalledApps.Info info = installed.query(entry.packageName);
         if (info != null && info.installed && (st == null || st[0] == DownloadCenter.STATE_NONE)) {
-            AppActions.open(this, entry, this);
-            return;
+            // 按钮此刻可能是「更新」也可能是「打开」，点击行为必须与文案一致：
+            // 线上版本不高于本机只允许打开，绝不能把「更新」点成「打开已装应用」
+            String local = Utils.cleanVersion(info.versionName);
+            String latest = Utils.cleanVersion(VersionProbe.probedVersion(this, entry));
+            boolean updatable = !Utils.isEmpty(local) && !Utils.isEmpty(latest)
+                    && Utils.compareVersion(latest, local) > 0;
+            if (!updatable) {
+                AppActions.open(this, entry, this);
+                return;
+            }
+            if (!entry.canDownload()) {
+                Toast.makeText(this,
+                        "车机已装 v" + local + "，官方未发布更高版本，当前无可下载安装包",
+                        Toast.LENGTH_LONG).show();
+                refreshAction();
+                return;
+            }
         }
         if (!entry.canDownload()) {
             String page = !Utils.isEmpty(entry.homepage) ? entry.homepage : entry.url;

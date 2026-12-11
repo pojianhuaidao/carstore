@@ -520,11 +520,52 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
                 }
                 break;
             case AppAdapter.S_UPDATE:
+                // 更新前再核一次版本：线上不高于本机时绝不下载、也绝不弹起已装应用
+                if (!updateStillWorthIt(entry)) {
+                    break;
+                }
+                startDownload(entry);
+                break;
             case AppAdapter.S_DOWNLOAD:
             default:
                 startDownload(entry);
                 break;
         }
+    }
+
+    /**
+     * 「更新」动作的二次校验。
+     * 列表按钮可能来自上一轮探测或旧缓存，真点下去时本机版本可能已经更高；
+     * 此时既不下发下载，也不做任何跳转（曾经会直接打开车机上已装的同名应用）。
+     *
+     * @return true 表示线上版本确实高于本机，可以继续走下载安装
+     */
+    private boolean updateStillWorthIt(StoreModel.AppEntry entry) {
+        InstalledApps.Info info = installed.query(entry.packageName);
+        if (info == null || !info.installed) {
+            return true;
+        }
+        String local = Utils.cleanVersion(info.versionName);
+        if (Utils.isEmpty(local)) {
+            return true;
+        }
+        String latest = Utils.cleanVersion(VersionProbe.probedVersion(this, entry));
+        if (Utils.isEmpty(latest)) {
+            // 线上版本未知时不能假设可更新，保持「打开」语义
+            Toast.makeText(this, "暂未取到官方版本，请稍后重试", Toast.LENGTH_SHORT).show();
+            installed.invalidate();
+            appAdapter.notifyDataSetChanged();
+            return false;
+        }
+        if (Utils.compareVersion(latest, local) > 0) {
+            return true;
+        }
+        Toast.makeText(this,
+                "车机已装 v" + local + "，不低于官方发布 v" + latest + "，无需更新",
+                Toast.LENGTH_LONG).show();
+        installed.invalidate();
+        appAdapter.notifyDataSetChanged();
+        return false;
     }
 
     /**
@@ -613,6 +654,23 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
             downloadCenter.clear(entry.key());
             appAdapter.notifyDataSetChanged();
             return;
+        }
+        // 落地的安装包可能本来就比车机已装版本旧（官方渠道包滞后）：直接拦下，避免降级安装或跳到已装应用
+        InstalledApps.Info before = installed.query(entry.packageName);
+        if (before != null && before.installed) {
+            String local = Utils.cleanVersion(before.versionName);
+            String target = Utils.cleanVersion(VersionProbe.probedVersion(this, entry));
+            if (Utils.isEmpty(target)) {
+                target = Utils.cleanVersion(entry.version);
+            }
+            if (!local.isEmpty() && !target.isEmpty() && Utils.compareVersion(target, local) <= 0) {
+                Toast.makeText(this,
+                        "安装包 v" + target + " 不高于车机已装 v" + local + "，已取消安装",
+                        Toast.LENGTH_LONG).show();
+                downloadCenter.clear(entry.key());
+                appAdapter.notifyDataSetChanged();
+                return;
+            }
         }
         if (!ApkInstaller.canInstall(this)) {
             Toast.makeText(this, "请允许本应用安装未知来源应用", Toast.LENGTH_LONG).show();

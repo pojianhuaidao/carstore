@@ -112,11 +112,18 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
                 && Utils.compareVersion(online, local) > 0;
         String verText;
         if (updatable) {
-            verText = "可更新 · 本机 v" + local + " · 最新 v" + online;
+            verText = "可更新 · 本机 v" + local + " · 线上 v" + online;
         } else if (!local.isEmpty()) {
-            verText = online.isEmpty() ? "本机 v" + local : "本机 v" + local + " · 最新 v" + online;
+            // 线上版本低于本机时不能说成「最新」，否则会让人误以为车机装的是旧版
+            if (online.isEmpty()) {
+                verText = "本机 v" + local;
+            } else if (Utils.compareVersion(online, local) < 0) {
+                verText = "本机 v" + local + " · 官方发布 v" + online + "（低于本机）";
+            } else {
+                verText = "本机 v" + local + " · 已是最新 v" + online;
+            }
         } else {
-            verText = online.isEmpty() ? "" : "最新 v" + online;
+            verText = online.isEmpty() ? "" : "官方发布 v" + online;
         }
         h.summary.setText(Utils.isEmpty(e.summary)
                 ? (verText.isEmpty() ? "官方渠道应用" : verText)
@@ -244,13 +251,12 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         }
         InstalledApps.Info info = installed.query(e.packageName);
         if (info.installed) {
-            // 先按实时探测到的最新版本比，再退回清单里的 versionCode，避免漏掉更新
+            // 只认实时探测到的官方版本：线上不高于本机一律按「打开」处理。
+            // 清单里的 versionCode 是商店侧维护值，与车机渠道包版本体系不一定同源
+            // （百度地图车机版即如此），拿它兜底会把「本机更高」误判成可更新，故不再参与比较。
             String latest = Utils.cleanVersion(VersionProbe.probedVersion(ctx, e));
             String local = Utils.cleanVersion(info.versionName);
             if (!latest.isEmpty() && !local.isEmpty() && Utils.compareVersion(latest, local) > 0) {
-                return S_UPDATE;
-            }
-            if (e.versionCode > 0 && info.versionCode > 0 && info.versionCode < e.versionCode) {
                 return S_UPDATE;
             }
             return S_OPEN;
