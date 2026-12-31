@@ -119,6 +119,38 @@
                 android:textColor="@color/accent"
                 android:textSize="15sp" />
 
+            <!-- 扫码直达：共享中且有局域网地址时显示当前地址二维码，手机扫一下直接在浏览器打开 -->
+            <LinearLayout
+                android:id="@+id/qrPanel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@color/card_bg"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:padding="12dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/ivQr"
+                    android:layout_width="180dp"
+                    android:layout_height="180dp"
+                    android:background="#FFFFFF"
+                    android:contentDescription="共享地址二维码"
+                    android:scaleType="fitCenter" />
+
+                <TextView
+                    android:id="@+id/tvQrHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center"
+                    android:lineSpacingExtra="2dp"
+                    android:text="手机扫码直接在浏览器打开共享页面"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

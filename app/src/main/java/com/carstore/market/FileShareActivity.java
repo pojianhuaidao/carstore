@@ -6,6 +6,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -15,6 +16,7 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.view.View;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -34,14 +36,44 @@ public class FileShareActivity extends AppCompatActivity {
     private static final String PREF = "file_share";
     private static final String KEY_DIR = "share_dir";
 
+    /** 页面可见时巡检地址的间隔：换热点 / 插网线后地址会变，变了就重画二维码 */
+    private static final long ADDRESS_POLL_MS = 3000L;
+    /** 二维码边长（dp），车机上手机扫码距离约 30cm，180dp 足够 */
+    private static final int QR_SIZE_DP = 180;
+
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private TextView tvState;
     private TextView tvDir;
     private TextView tvAddress;
+    private View qrPanel;
+    private ImageView ivQr;
+    private TextView tvQrHint;
     private Button btnToggle;
     private Button btnOpenDir;
     private Button btnPermission;
+
+    /** 当前二维码里编码的地址，相同就不重复生成位图 */
+    private String qrUrl = "";
+    /** 上一次刷新时的共享状态与首个地址，用于检测「启停 / 换网卡」 */
+    private boolean lastRunning = false;
+    private String lastAddress = "";
+
+    /** 巡检共享状态与地址：服务被通知栏或系统停掉、网卡换地址时二维码要跟着变 */
+    private final Runnable addressTick = new Runnable() {
+        @Override
+        public void run() {
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
+            boolean running = FileShareService.isRunning();
+            String address = running ? firstAddress() : "";
+            if (running != lastRunning || !address.equals(lastAddress)) {
+                refresh();
+            }
+            handler.postDelayed(this, ADDRESS_POLL_MS);
+        }
+    };
 
     public static void open(Context context) {
         context.startActivity(new Intent(context, FileShareActivity.class));
@@ -171,6 +203,9 @@ public class FileShareActivity extends AppCompatActivity {
         tvState = findViewById(R.id.tvState);
         tvDir = findViewById(R.id.tvDir);
         tvAddress = findViewById(R.id.tvAddress);
+        qrPanel = findViewById(R.id.qrPanel);
+        ivQr = findViewById(R.id.ivQr);
+        tvQrHint = findViewById(R.id.tvQrHint);
         btnToggle = findViewById(R.id.btnToggle);
         btnOpenDir = findViewById(R.id.btnOpenDir);
         btnPermission = findViewById(R.id.btnPermission);
@@ -218,6 +253,15 @@ public class FileShareActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         refresh();
+        // 页面可见期间持续巡检：服务启停、网卡换地址都要让二维码跟着变
+        handler.removeCallbacks(addressTick);
+        handler.postDelayed(addressTick, ADDRESS_POLL_MS);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        handler.removeCallbacks(addressTick);
     }
 
     private void refresh() {
@@ -235,6 +279,7 @@ public class FileShareActivity extends AppCompatActivity {
 
         StringBuilder sb = new StringBuilder();
         List<String> ips = running ? FileShareServer.localAddresses() : null;
+        String first = (ips == null || ips.isEmpty()) ? "" : ips.get(0);
         if (ips == null || ips.isEmpty()) {
             sb.append(running ? "未发现局域网地址，请确认车机已连网或已开启热点"
                     : "开启共享后这里会显示访问地址");
@@ -248,6 +293,60 @@ public class FileShareActivity extends AppCompatActivity {
             sb.append("\n（点击可复制地址）");
         }
         tvAddress.setText(sb.toString());
+
+        // 二维码只认「共享中 + 有可用局域网地址」：多网卡取第一个，关共享时整块隐藏
+        String shareUrl = (running && !first.isEmpty())
+                ? "http://" + first + ":" + FileShareServer.PORT
+                : "";
+        updateQr(shareUrl);
+        lastRunning = running;
+        lastAddress = first;
+    }
+
+    /** 本机首个可用局域网 IPv4，没有则返回空串 */
+    private String firstAddress() {
+        try {
+            List<String> ips = FileShareServer.localAddresses();
+            if (ips != null && !ips.isEmpty()) {
+                return ips.get(0);
+            }
+        } catch (Exception ignored) {
+        }
+        return "";
+    }
+
+    /**
+     * 按当前共享地址刷二维码。
+     * url 为空（未开共享 / 没有局域网地址）时隐藏整块；地址没变则不重复生成位图。
+     */
+    private void updateQr(String url) {
+        if (qrPanel == null || ivQr == null) {
+            return;
+        }
+        String target = url == null ? "" : url;
+        if (target.isEmpty()) {
+            qrPanel.setVisibility(View.GONE);
+            ivQr.setImageDrawable(null);
+            qrUrl = "";
+            return;
+        }
+        qrPanel.setVisibility(View.VISIBLE);
+        if (target.equals(qrUrl)) {
+            return;
+        }
+        Bitmap qr = QrCode.encode(target, (int) Utils.dp(this, QR_SIZE_DP));
+        if (qr == null) {
+            // 编码失败时宁可不显示，也不给一个扫不出东西的白块
+            qrPanel.setVisibility(View.GONE);
+            ivQr.setImageDrawable(null);
+            qrUrl = "";
+            return;
+        }
+        qrUrl = target;
+        ivQr.setImageBitmap(qr);
+        if (tvQrHint != null) {
+            tvQrHint.setText("手机扫码直接打开 " + target);
+        }
     }
 
     private void toggle() {
