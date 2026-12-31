@@ -13,6 +13,8 @@ public final class IconRes {
         switch (key) {
             case "all":
                 return R.drawable.ic_cat_all;
+            case "updates":
+                return R.drawable.ic_cat_update;
             case "media":
                 return R.drawable.ic_cat_media;
             case "navi":

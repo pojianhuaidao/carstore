@@ -47,6 +47,8 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
     /** 搜索关键字，非空时列表只显示匹配项，分类侧栏保持原样 */
     private String keyword = "";
     private int lastRvWidth = 0;
+    /** 「可更新」页签上次展示的数量，用于判断是否需要重排列表 */
+    private int lastUpdatableShown = -1;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     /** 正在解析官方最新直链的条目 key，避免重复点击并发解析 */
@@ -59,13 +61,17 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
             if (appAdapter != null && rvApps != null) {
                 autoRetryMirrors();
                 extractIconsFromDoneApks();
-                appAdapter.refreshVisible(rvApps);
+                // 只刷真正在下载的那一格：整屏重绑会让其它卡片跟着一起闪
+                appAdapter.refreshProgress(rvApps);
                 if (hasActiveDownload()) {
                     handler.postDelayed(this, 800);
                 }
             }
         }
     };
+
+    /** 「可更新」页签计数同步：连续到达的探测结果合并成一次，避免主线程反复查包 */
+    private final Runnable updatableSync = this::syncUpdatableTab;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -231,13 +237,15 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
             model.title = getString(R.string.app_name);
         }
         setTitle(model.title);
-        if (model.categoryOf(currentCategory) == null) {
+        if (!NavAdapter.CATEGORY_UPDATES.equals(currentCategory) && model.categoryOf(currentCategory) == null) {
             currentCategory = model.categoryOf("all") != null ? "all"
                     : (model.categories.isEmpty() ? "all" : model.categories.get(0).id);
         }
         navAdapter.submit(model);
         navAdapter.setSelected(currentCategory);
+        lastUpdatableShown = -1;
         renderCategory();
+        syncUpdatableTab();
         prefetchVersions();
     }
 
@@ -293,6 +301,8 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
                             if (appAdapter != null) {
                                 appAdapter.refreshVisible(rvApps);
                             }
+                            // 探测出可更新就同步侧栏「可更新」页签的计数与列表
+                            scheduleUpdatableSync();
                         });
                     }
                 } catch (Exception ex) {
@@ -342,7 +352,7 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
         if (model == null || model.apps.isEmpty()) {
             return;
         }
-        boolean changed = false;
+        final java.util.List<StoreModel.AppEntry> changed = new java.util.ArrayList<>();
         for (StoreModel.AppEntry e : model.apps) {
             String key = e.key();
             if (iconExtracted.contains(key)) {
@@ -359,17 +369,94 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
             }
             iconExtracted.add(key);
             IconStore.get(this).putFromApk(e, apk);
-            changed = true;
+            changed.add(e);
         }
-        if (changed && appAdapter != null) {
-            handler.postDelayed(() -> appAdapter.notifyDataSetChanged(), 1200);
+        if (!changed.isEmpty() && appAdapter != null) {
+            // 只重绑图标更新过的那几格，其余卡片保持原样
+            handler.postDelayed(() -> {
+                if (appAdapter == null) {
+                    return;
+                }
+                for (StoreModel.AppEntry one : changed) {
+                    appAdapter.refreshIcon(one);
+                }
+            }, 1200);
+        }
+    }
+
+    /**
+     * 当前存在可用更新的应用：已安装，且线上探测到的版本高于本机版本。
+     * 与卡片按钮的状态判定保持一致，避免「可更新」页签与卡片上的「更新」各说各话。
+     */
+    private java.util.List<StoreModel.AppEntry> updatableApps() {
+        java.util.List<StoreModel.AppEntry> result = new java.util.ArrayList<>();
+        if (model == null || model.apps.isEmpty()) {
+            return result;
+        }
+        for (StoreModel.AppEntry e : model.apps) {
+            if (isUpdatable(e)) {
+                result.add(e);
+            }
+        }
+        return result;
+    }
+
+    private int countUpdatable() {
+        return updatableApps().size();
+    }
+
+    private boolean isUpdatable(StoreModel.AppEntry e) {
+        if (e == null || !Utils.isEmpty(e.action) || Utils.isEmpty(e.packageName)) {
+            return false;
+        }
+        try {
+            InstalledApps.Info info = installed.query(e.packageName);
+            if (info == null || !info.installed) {
+                return false;
+            }
+            String latest = Utils.cleanVersion(VersionProbe.probedVersion(this, e));
+            String local = Utils.cleanVersion(info.versionName);
+            return !latest.isEmpty() && !local.isEmpty() && Utils.compareVersion(latest, local) > 0;
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    /** 合并短时间内的多次探测结果，只做一次页签同步 */
+    private void scheduleUpdatableSync() {
+        handler.removeCallbacks(updatableSync);
+        handler.postDelayed(updatableSync, 300);
+    }
+
+    /** 版本探测结果变化后同步「可更新」页签：数量实时跟随，停留在该页签时重排列表 */
+    private void syncUpdatableTab() {
+        if (navAdapter == null || model == null) {
+            return;
+        }
+        int total = countUpdatable();
+        navAdapter.setUpdatableCount(total);
+        if (NavAdapter.CATEGORY_UPDATES.equals(currentCategory) && total != lastUpdatableShown) {
+            renderCategory();
         }
     }
 
     private void renderCategory() {
-        StoreModel.Category c = model.categoryOf(currentCategory);
-        String title = c == null ? "全部" : c.name;
-        java.util.List<StoreModel.AppEntry> list = model.appsOf(currentCategory);
+        final boolean updatesTab = NavAdapter.CATEGORY_UPDATES.equals(currentCategory);
+        String title;
+        java.util.List<StoreModel.AppEntry> list;
+        if (updatesTab) {
+            // 「可更新」是内置页签，数据来自实时版本探测结果而非清单分类
+            title = getString(R.string.nav_updates);
+            list = updatableApps();
+            lastUpdatableShown = list.size();
+        } else {
+            StoreModel.Category c = model.categoryOf(currentCategory);
+            title = c == null ? "全部" : c.name;
+            list = model.appsOf(currentCategory);
+        }
+        if (navAdapter != null) {
+            navAdapter.setUpdatableCount(updatesTab ? list.size() : countUpdatable());
+        }
         final String kw = keyword == null ? "" : keyword.trim().toLowerCase();
         if (!kw.isEmpty()) {
             java.util.List<StoreModel.AppEntry> filtered = new java.util.ArrayList<>();
@@ -391,6 +478,9 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
             if (!kw.isEmpty()) {
                 tvEmpty.setText(R.string.search_empty);
                 tvEmptyHint.setText(R.string.search_empty_hint);
+            } else if (updatesTab) {
+                tvEmpty.setText(R.string.updates_empty);
+                tvEmptyHint.setText(R.string.updates_empty_hint);
             } else {
                 tvEmpty.setText(R.string.empty_title);
                 tvEmptyHint.setText(R.string.empty_hint);
@@ -462,7 +552,7 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
                 .setPositiveButton("取消下载", (d, w) -> {
                     downloadCenter.cancel(entry.key());
                     Toast.makeText(this, "已取消下载", Toast.LENGTH_SHORT).show();
-                    appAdapter.notifyDataSetChanged();
+                    appAdapter.refreshEntry(entry);
                 })
                 .show();
     }
@@ -481,7 +571,7 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
                     Toast.makeText(this, "正在打开 " + entry.name, Toast.LENGTH_SHORT).show();
                 } else {
                     installed.invalidate();
-                    appAdapter.notifyDataSetChanged();
+                    appAdapter.refreshEntry(entry);
                 }
                 break;
             case AppAdapter.S_PROGRESS:
@@ -491,7 +581,7 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
                 } else {
                     Toast.makeText(this, "暂停失败，请长按取消后重试", Toast.LENGTH_SHORT).show();
                 }
-                appAdapter.notifyDataSetChanged();
+                appAdapter.refreshEntry(entry);
                 break;
             case AppAdapter.S_PAUSED:
                 if (downloadCenter.resume(entry.key())) {
@@ -499,7 +589,7 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
                     handler.removeCallbacks(progressTick);
                     handler.postDelayed(progressTick, 500);
                 }
-                appAdapter.notifyDataSetChanged();
+                appAdapter.refreshEntry(entry);
                 break;
             case AppAdapter.S_INSTALL:
                 installApk(entry);
@@ -554,7 +644,7 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
             // 线上版本未知时不能假设可更新，保持「打开」语义
             Toast.makeText(this, "暂未取到官方版本，请稍后重试", Toast.LENGTH_SHORT).show();
             installed.invalidate();
-            appAdapter.notifyDataSetChanged();
+            appAdapter.refreshEntry(entry);
             return false;
         }
         if (Utils.compareVersion(latest, local) > 0) {
@@ -564,7 +654,7 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
                 "车机已装 v" + local + "，不低于官方发布 v" + latest + "，无需更新",
                 Toast.LENGTH_LONG).show();
         installed.invalidate();
-        appAdapter.notifyDataSetChanged();
+        appAdapter.refreshEntry(entry);
         return false;
     }
 
@@ -615,7 +705,8 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
             long dlId = downloadCenter.start(entry, url);
             probeTotalAsync(dlId, url);
             Toast.makeText(this, "开始下载 " + entry.name, Toast.LENGTH_SHORT).show();
-            appAdapter.notifyDataSetChanged();
+            // 只刷发起下载的这一格，别的格子保持静止（只点一个更新不该带动整排动画）
+            appAdapter.refreshEntry(entry);
             handler.removeCallbacks(progressTick);
             handler.postDelayed(progressTick, 500);
         } catch (Exception e) {
@@ -634,7 +725,7 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
                 downloadCenter.setProbedTotal(downloadId, len);
                 handler.post(() -> {
                     if (appAdapter != null) {
-                        appAdapter.notifyDataSetChanged();
+                        appAdapter.refreshProgress(rvApps);
                     }
                 });
             }
@@ -652,7 +743,7 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
         if (apk == null || !apk.isFile()) {
             Toast.makeText(this, "安装包已不存在，请重新下载", Toast.LENGTH_SHORT).show();
             downloadCenter.clear(entry.key());
-            appAdapter.notifyDataSetChanged();
+            appAdapter.refreshEntry(entry);
             return;
         }
         // 落地的安装包可能本来就比车机已装版本旧（官方渠道包滞后）：直接拦下，避免降级安装或跳到已装应用
@@ -668,7 +759,7 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
                         "安装包 v" + target + " 不高于车机已装 v" + local + "，已取消安装",
                         Toast.LENGTH_LONG).show();
                 downloadCenter.clear(entry.key());
-                appAdapter.notifyDataSetChanged();
+                appAdapter.refreshEntry(entry);
                 return;
             }
         }
@@ -689,7 +780,7 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
         if (model == null) {
             return;
         }
-        boolean changed = false;
+        java.util.List<StoreModel.AppEntry> changed = new java.util.ArrayList<>();
         for (StoreModel.AppEntry e : model.apps) {
             long id = downloadCenter.downloadIdOf(e.key());
             if (id <= 0) {
@@ -699,7 +790,7 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
             if (st[0] == DownloadCenter.STATE_FAILED && downloadCenter.canRetryMirror(e.key())) {
                 long next = downloadCenter.retryNextMirror(e);
                 if (next > 0) {
-                    changed = true;
+                    changed.add(e);
                     Toast.makeText(this, e.name + " 下载失败，已切换加速通道重试",
                             Toast.LENGTH_SHORT).show();
                     handler.removeCallbacks(progressTick);
@@ -707,8 +798,11 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
                 }
             }
         }
-        if (changed && appAdapter != null) {
-            appAdapter.notifyDataSetChanged();
+        // 只重绑被重试的那几格，其余卡片不跟着刷新
+        if (appAdapter != null) {
+            for (StoreModel.AppEntry one : changed) {
+                appAdapter.refreshEntry(one);
+            }
         }
     }
 
@@ -737,6 +831,8 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
         }
         if (appAdapter != null) {
             appAdapter.notifyDataSetChanged();
+            // 装完回来自动刷新，「可更新」页签的数量要跟着降下来
+            syncUpdatableTab();
             handler.removeCallbacks(progressTick);
             if (hasActiveDownload()) {
                 handler.postDelayed(progressTick, 500);

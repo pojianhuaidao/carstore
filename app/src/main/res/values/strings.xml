@@ -4,6 +4,9 @@
     <string name="brand">应用商店</string>
     <string name="nav_footer">官方渠道应用 · 长按刷新</string>
     <string name="count_format">共 %1$d 款</string>
+    <string name="nav_updates">可更新</string>
+    <string name="updates_empty">暂时没有可更新的应用</string>
+    <string name="updates_empty_hint">已安装的应用都是最新版，点右上角刷新可重新检测</string>
     <string name="empty_title">该分类下暂时没有应用</string>
     <string name="empty_hint">编辑 apps.json 后点击右上角刷新即可载入</string>
     <string name="search_hint">搜索应用名、包名或关键词</string>

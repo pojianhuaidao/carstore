@@ -50,6 +50,8 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
     private final DownloadCenter downloadCenter;
     private final InstalledApps installed;
     private final Callback callback;
+    /** 需要强制重新取图的条目（图标刚被重新解析过） */
+    private final java.util.Set<String> iconForceReload = new java.util.HashSet<>();
 
     public AppAdapter(Context context, DownloadCenter dc, InstalledApps installed, Callback callback) {
         this.ctx = context;
@@ -89,6 +91,101 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         }
     }
 
+    /**
+     * 只刷新真正处于下载中 / 暂停状态的可见条目。
+     * 下载进度不能再走整屏重绑：只点了一个应用的「更新」，其余格子（尤其百度地图那格）
+     * 会被带着一起重新绑定、清空重设图标与按钮背景，看起来就像整排卡片都在跑动画。
+     */
+    public void refreshProgress(RecyclerView rv) {
+        if (rv == null || items.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < rv.getChildCount(); i++) {
+            View child = rv.getChildAt(i);
+            if (child == null) {
+                continue;
+            }
+            int pos = rv.getChildAdapterPosition(child);
+            if (pos < 0 || pos >= items.size()) {
+                continue;
+            }
+            TextView btn = child.findViewById(R.id.tvAction);
+            if (btn == null) {
+                continue;
+            }
+            StoreModel.AppEntry e = items.get(pos);
+            int state = stateOf(e);
+            // 上一轮还是进度态的格子即使已经下完也要刷回静止文案，其余静止格子一律不碰
+            if (state != S_PROGRESS && state != S_PAUSED
+                    && !isProgressSignature(btn.getTag(R.id.tvAction))) {
+                continue;
+            }
+            applyActionText(btn, e, state);
+        }
+    }
+
+    /** 按钮 tag 里记录的状态是否属于「下载中 / 已暂停」 */
+    private static boolean isProgressSignature(Object tag) {
+        if (!(tag instanceof String)) {
+            return false;
+        }
+        String sig = (String) tag;
+        return sig.startsWith(S_PROGRESS + "|") || sig.startsWith(S_PAUSED + "|");
+    }
+
+    /** 只刷新指定条目所在的那一格 */
+    public void refreshEntry(StoreModel.AppEntry entry) {
+        int pos = indexOf(entry);
+        if (pos >= 0) {
+            notifyItemChanged(pos);
+        }
+    }
+
+    /** 图标刚重新解析过：只重绑这一格，并允许重新取图 */
+    public void refreshIcon(StoreModel.AppEntry entry) {
+        if (entry == null) {
+            return;
+        }
+        iconForceReload.add(entry.key());
+        int pos = indexOf(entry);
+        if (pos >= 0) {
+            notifyItemChanged(pos);
+        }
+    }
+
+    private int indexOf(StoreModel.AppEntry entry) {
+        if (entry == null || items.isEmpty()) {
+            return -1;
+        }
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i) == entry) {
+                return i;
+            }
+        }
+        // 兜底：条目对象可能来自不同快照，按 key 定位
+        String key = entry.key();
+        for (int i = 0; i < items.size(); i++) {
+            StoreModel.AppEntry it = items.get(i);
+            if (it != null && key.equals(it.key())) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** 文本没变就不重设：TextView.setText 相同内容也会触发一次重绘 */
+    private static void setTextIfChanged(TextView tv, String text) {
+        if (tv == null) {
+            return;
+        }
+        String next = text == null ? "" : text;
+        CharSequence old = tv.getText();
+        if (old != null && next.contentEquals(old)) {
+            return;
+        }
+        tv.setText(next);
+    }
+
     public StoreModel.AppEntry itemAt(int position) {
         return items.get(position);
     }
@@ -103,7 +200,7 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
     @Override
     public void onBindViewHolder(@NonNull Holder h, int position) {
         StoreModel.AppEntry e = items.get(position);
-        h.name.setText(e.name);
+        setTextIfChanged(h.name, e.name);
         // 版本行：本机已装版本与线上最新版本分开呈现，能升级时明确标出「可更新」
         String online = Utils.cleanVersion(VersionProbe.probedVersion(ctx, e));
         InstalledApps.Info info = installed.query(e.packageName);
@@ -125,14 +222,14 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         } else {
             verText = online.isEmpty() ? "" : "官方发布 v" + online;
         }
-        h.summary.setText(Utils.isEmpty(e.summary)
+        setTextIfChanged(h.summary, Utils.isEmpty(e.summary)
                 ? (verText.isEmpty() ? "官方渠道应用" : verText)
                 : e.summary);
         String sub = verText;
         if (!Utils.isEmpty(e.size)) {
             sub = sub.isEmpty() ? e.size : sub + " · " + e.size;
         }
-        h.version.setText(sub);
+        setTextIfChanged(h.version, sub);
         h.version.setVisibility(sub.isEmpty() ? View.GONE : View.VISIBLE);
 
         bindIcon(h, e);
@@ -150,6 +247,15 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
     }
 
     private void bindIcon(Holder h, StoreModel.AppEntry e) {
+        final String key = e.key();
+        boolean force = iconForceReload.remove(key);
+        if (!force && key.equals(h.iconKey)) {
+            // 同一条目的重复绑定（版本刷新、进度轮询）不再清空重设图标，
+            // 否则每轮都会闪一下，看起来像整格在跑动画
+            return;
+        }
+        h.iconKey = key;
+
         // 首字母徽标作为兜底：品牌渐变底 + 首字母，风格统一且不再是一块纯色
         BrandBadge.apply(h.letter, e);
 
@@ -165,7 +271,28 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
 
     private void bindAction(View itemView, StoreModel.AppEntry e) {
         TextView btn = itemView.findViewById(R.id.tvAction);
-        int state = stateOf(e);
+        applyActionText(btn, e, stateOf(e));
+        // 按钮自己消费点击，避免冒泡到条目本体而误进详情页
+        btn.setOnClickListener(v -> callback.onAction(e, stateOf(e)));
+        // 下载中/已暂停时长按才走取消下载，点击只做暂停与继续
+        btn.setOnLongClickListener(v -> {
+            int s = stateOf(e);
+            if (s == S_PROGRESS || s == S_PAUSED) {
+                callback.onCancelConfirm(e);
+                return true;
+            }
+            return false;
+        });
+    }
+
+    /**
+     * 按钮文案与配色。状态、文案、背景都没变化时直接跳过，
+     * 保证进度轮询不会把静止的格子也刷一遍（重设背景会重置按压态并触发重绘）。
+     */
+    private void applyActionText(TextView btn, StoreModel.AppEntry e, int state) {
+        if (btn == null) {
+            return;
+        }
         String text;
         int bgRes;
         switch (state) {
@@ -210,21 +337,15 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
                 bgRes = R.drawable.bg_btn_primary;
                 break;
         }
+        String sig = state + "|" + text + "|" + bgRes;
+        if (sig.equals(btn.getTag(R.id.tvAction))) {
+            return;
+        }
+        btn.setTag(R.id.tvAction, sig);
         btn.setText(text);
         btn.setBackgroundResource(bgRes);
         btn.setTextColor(androidx.core.content.ContextCompat.getColor(ctx,
                 bgRes == R.drawable.bg_btn_ghost ? R.color.accent : R.color.text_on_accent));
-        // 按钮自己消费点击，避免冒泡到条目本体而误进详情页
-        btn.setOnClickListener(v -> callback.onAction(e, stateOf(e)));
-        // 下载中/已暂停时长按才走取消下载，点击只做暂停与继续
-        btn.setOnLongClickListener(v -> {
-            int s = stateOf(e);
-            if (s == S_PROGRESS || s == S_PAUSED) {
-                callback.onCancelConfirm(e);
-                return true;
-            }
-            return false;
-        });
     }
 
     /** 计算条目状态 */
@@ -296,6 +417,8 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
         final TextView name;
         final TextView summary;
         final TextView version;
+        /** 当前已绑定的图标键：相同则不重复解析与重设，避免图标闪烁 */
+        String iconKey = "";
 
         Holder(@NonNull View itemView) {
             super(itemView);
