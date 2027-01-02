@@ -84,7 +84,13 @@ public class DownloadCenter {
         req.addRequestHeader("User-Agent",
                 "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36");
         String file = entry.fileName();
-        req.setDestinationInExternalFilesDir(app, Environment.DIRECTORY_DOWNLOADS, file);
+        try {
+            // 统一下载到车机公共下载目录
+            req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, file);
+        } catch (Exception e) {
+            // 未授予存储访问权限时退回应用私有目录，保证下载不中断
+            req.setDestinationInExternalFilesDir(app, Environment.DIRECTORY_DOWNLOADS, file);
+        }
         long id = dm.enqueue(req);
         prefs.edit().putLong(entry.key(), id).apply();
         return id;

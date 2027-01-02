@@ -155,7 +155,8 @@ public class IdmDownloader {
     }
 
     public IdmDownloader(Context context) {
-        File d = context.getApplicationContext().getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+        // 下载统一落盘到车机公共下载目录（/storage/emulated/0/Download），公共目录不可写时自动退回私有目录
+        File d = DownloadPaths.dir(context.getApplicationContext());
         if (d == null) {
             d = context.getApplicationContext().getFilesDir();
         }

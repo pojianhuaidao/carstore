@@ -88,6 +88,8 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
         loadManifest(false);
         UpdateChecker.autoCheckIfEnabled(this);
         handler.postDelayed(this::extractIconsFromDoneApks, 1500);
+        // 把旧版本落在应用私有目录里的历史安装包平滑迁移到车机公共下载目录
+        new Thread(() -> DownloadPaths.migrate(this)).start();
     }
 
     private void bindViews() {
@@ -524,7 +526,11 @@ public class MainActivity extends AppCompatActivity implements NavAdapter.Callba
             startActivity(new Intent(this, FileShareActivity.class));
             return;
         }
-        if ("tools".equals(act) || "clean_cache".equals(act)) {
+        if ("apk_manager".equals(act) || "clean_cache".equals(act)) {
+            startActivity(new Intent(this, ApkManagerActivity.class));
+            return;
+        }
+        if ("tools".equals(act)) {
             startActivity(new Intent(this, ToolsActivity.class));
             return;
         }

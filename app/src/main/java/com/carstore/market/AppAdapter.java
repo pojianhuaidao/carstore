@@ -395,12 +395,17 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.Holder> {
     /** 下载目录里是否已有该条目的完整安装包 */
     private boolean hasLocalApk(StoreModel.AppEntry e) {
         try {
-            File dir = ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-            if (dir == null) {
-                return false;
+            // 统一下载目录为车机公共下载目录；旧私有目录里的历史安装包同样视为已下载
+            File f = new File(DownloadPaths.dir(ctx), e.fileName());
+            if (f.isFile() && f.length() > 0) {
+                return true;
             }
-            File f = new File(dir, e.fileName());
-            return f.isFile() && f.length() > 0;
+            File legacy = DownloadPaths.legacyDir(ctx);
+            if (legacy != null) {
+                File old = new File(legacy, e.fileName());
+                return old.isFile() && old.length() > 0;
+            }
+            return false;
         } catch (Exception ignored) {
             return false;
         }

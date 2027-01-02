@@ -83,6 +83,13 @@
             android:label="@string/app_name"
             android:screenOrientation="sensorLandscape" />
 
+        <activity
+            android:name=".ApkManagerActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:screenOrientation="sensorLandscape" />
+
         <service
             android:name=".FileShareService"
             android:exported="false"

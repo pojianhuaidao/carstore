@@ -629,20 +629,20 @@
       "action": "file_share"
     },
     {
-      "name": "清理下载缓存",
-      "packageName": "com.carstore.market.action.clean_cache",
+      "name": "安装包管理",
+      "packageName": "com.carstore.market.action.apk_manager",
       "category": "tool",
       "version": "",
       "versionCode": 0,
-      "summary": "清理下载分片残留、应用缓存与已下载安装包",
-      "desc": "统计并清理下载目录里的分片残留（.part / .part.meta）、应用缓存目录以及已下载的安装包，释放车机存储空间。",
+      "summary": "管理下载目录里的安装包，支持一键批量安装",
+      "desc": "列出车机公共下载目录（/storage/emulated/0/Download）里的安装包，显示名称、大小与下载时间；点击条目可直接安装，勾选多个后可一键批量安装。",
       "size": "",
       "iconUrl": "",
       "iconAsset": "",
       "url": "",
       "homepage": "",
       "developer": "CarStore 内置",
-      "action": "tools"
+      "action": "apk_manager"
     },
     {
       "name": "应用管理",

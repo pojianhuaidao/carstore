@@ -22,15 +22,8 @@ public class ToolsActivity extends AppCompatActivity {
     private TextView tvResult;
 
     private File downloadDir() {
-        File d = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-        if (d == null) {
-            d = new File(getFilesDir(), "download");
-        }
-        if (!d.exists()) {
-            //noinspection ResultOfMethodCallIgnored
-            d.mkdirs();
-        }
-        return d;
+        // 与下载、文件互传保持一致：统一使用车机公共下载目录
+        return DownloadPaths.dir(this);
     }
 
     @Override
@@ -43,6 +36,7 @@ public class ToolsActivity extends AppCompatActivity {
 
         Button btnCleanCache = findViewById(R.id.btnCleanCache);
         Button btnCleanApk = findViewById(R.id.btnCleanApk);
+        Button btnApkManager = findViewById(R.id.btnApkManager);
         Button btnScan = findViewById(R.id.btnScan);
         Button btnAppManager = findViewById(R.id.btnAppManager);
         Button btnShare = findViewById(R.id.btnShare);
@@ -70,6 +64,12 @@ public class ToolsActivity extends AppCompatActivity {
             @Override
             public void onClick(View v) {
                 scan();
+            }
+        });
+        btnApkManager.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(ToolsActivity.this, ApkManagerActivity.class));
             }
         });
         btnAppManager.setOnClickListener(new View.OnClickListener() {

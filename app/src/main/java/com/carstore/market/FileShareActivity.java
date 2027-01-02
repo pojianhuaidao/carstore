@@ -33,8 +33,6 @@ import java.util.List;
 public class FileShareActivity extends AppCompatActivity {
 
     private static final int REQ_WRITE = 1001;
-    private static final String PREF = "file_share";
-    private static final String KEY_DIR = "share_dir";
 
     /** 页面可见时巡检地址的间隔：换热点 / 插网线后地址会变，变了就重画二维码 */
     private static final long ADDRESS_POLL_MS = 3000L;
@@ -80,20 +78,11 @@ public class FileShareActivity extends AppCompatActivity {
     }
 
     /**
-     * 默认共享本应用下载目录（商店下载的安装包都在这里），
-     * 保证在浏览器里能直接看到刚下载的 APK；公共“下载”目录作为可切换目标。
+     * 商店下载目录：已统一为车机公共下载目录（/storage/emulated/0/Download），
+     * 保证在浏览器里能直接看到刚下载的 APK。
      */
     public static File appDownloadDir(Context context) {
-        Context app = context.getApplicationContext();
-        File dir = app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-        if (dir == null) {
-            dir = new File(app.getFilesDir(), "Download");
-        }
-        if (!dir.exists()) {
-            //noinspection ResultOfMethodCallIgnored
-            dir.mkdirs();
-        }
-        return dir;
+        return DownloadPaths.dir(context.getApplicationContext());
     }
 
     /** 车机公共“下载”目录，部分车机浏览器下载的文件在这里 */
@@ -114,13 +103,14 @@ public class FileShareActivity extends AppCompatActivity {
     }
 
     public static File defaultShareDir(Context context) {
-        File appDir = appDownloadDir(context);
-        if (appDir.isDirectory() && appDir.canWrite()) {
-            return appDir;
-        }
+        // 下载与文件互传统一使用车机公共下载目录
         File pub = publicDownloadDir(context);
         if (pub.isDirectory() && pub.canWrite()) {
             return pub;
+        }
+        File appDir = DownloadPaths.legacyDir(context);
+        if (appDir != null && appDir.isDirectory() && appDir.canWrite()) {
+            return appDir;
         }
         File fallback = new File(context.getApplicationContext().getFilesDir(), "share");
         if (!fallback.exists()) {
@@ -135,49 +125,20 @@ public class FileShareActivity extends AppCompatActivity {
         if (FileShareService.isRunning() && running != null && !running.isEmpty()) {
             return new File(running);
         }
-        String ov = overridePath();
-        if (!ov.isEmpty()) {
-            File f = new File(ov);
-            if (f.isDirectory()) {
-                return f;
-            }
-        }
         return defaultShareDir(this);
     }
 
-    private String overridePath() {
-        return getSharedPreferences(PREF, MODE_PRIVATE).getString(KEY_DIR, "");
-    }
-
-    private void setOverridePath(String path) {
-        getSharedPreferences(PREF, MODE_PRIVATE).edit().putString(KEY_DIR, path).apply();
-    }
-
-    /** 在“应用下载目录”和“公共下载目录”之间切换，服务运行中则重启指向新目录 */
+    /** 共享目录已统一为车机公共下载目录，点击时提示实际路径并引导授权 */
     private void switchDir() {
-        File cur = shareDir();
-        File app = appDownloadDir(this);
-        File pub = publicDownloadDir(this);
-        File target = cur.getAbsolutePath().equals(app.getAbsolutePath()) ? pub : app;
-        if (!writable(target)) {
-            Toast.makeText(this, "该目录不可写：" + target.getAbsolutePath(), Toast.LENGTH_SHORT).show();
+        File dir = shareDir();
+        if (!writable(dir)) {
+            Toast.makeText(this, "共享目录不可写：" + dir.getAbsolutePath() + "，请先授予存储访问权限",
+                    Toast.LENGTH_LONG).show();
+            requestStorage();
             return;
         }
-        boolean wasRunning = FileShareService.isRunning();
-        if (wasRunning) {
-            FileShareService.stop(this);
-        }
-        setOverridePath(target.getAbsolutePath());
-        Toast.makeText(this, "共享目录已切换为 " + target.getAbsolutePath(), Toast.LENGTH_SHORT).show();
-        if (wasRunning) {
-            FileShareService.start(this, target);
-        }
-        handler.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                refresh();
-            }
-        }, 800);
+        Toast.makeText(this, "下载与文件互传统一使用车机公共下载目录：\n" + dir.getAbsolutePath(),
+                Toast.LENGTH_LONG).show();
     }
 
     private boolean writable(File dir) {
@@ -268,7 +229,7 @@ public class FileShareActivity extends AppCompatActivity {
         File dir = shareDir();
         boolean ok = writable(dir);
         tvDir.setText("共享目录：" + dir.getAbsolutePath()
-                + "\n（点击可切换：应用下载目录 ↔ 车机公共下载目录）"
+                + "\n（下载与文件互传统一使用车机公共 Download 目录）"
                 + (ok ? "" : "\n（当前不可写，需授予存储访问权限后才能上传 / 删除）"));
         btnPermission.setVisibility(ok ? View.GONE : View.VISIBLE);
 
@@ -436,7 +397,7 @@ public class FileShareActivity extends AppCompatActivity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQ_WRITE) {
             if (!heldStoragePermission()) {
-                Toast.makeText(this, "未授予存储权限，将使用应用专属目录共享", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "未授予存储权限，将使用应用内部目录共享", Toast.LENGTH_LONG).show();
             }
             refresh();
         }
