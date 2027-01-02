@@ -56,3 +56,4 @@ AIGC:
 - 说明：官方 64/32 位直链包实测均为 22.2.1 / 1655（BaiduMapForAuto_AndroidPhone_x640001.apk / x320001.apk）。车机预装版本高于该渠道包时，正确语义是「无可更新版本」，不应降级安装。
 | 2026-12-11 08:51 | v1.6.4 | com.carstore.market | 1.6.4 / 24 | arm64-v8a | CarStore-v1.6.4-arm64-v8a.apk | 3.19 | a8d523030dd5ab6d | 8a92145 |
 | 2026-12-31 10:25 | v1.6.5 | com.carstore.market | 1.6.5 / 25 | arm64-v8a | CarStore-v1.6.5-arm64-v8a.apk | 3.2 | 6425e064d4853360 | bbf40fb |
+| 2027-01-02 10:47 | v1.6.7 | com.carstore.market | 1.6.7 / 27 | arm64-v8a | CarStore-v1.6.7-arm64-v8a.apk | 3.41 | 1e56460febe1f3e8 | 52c2e19 |
